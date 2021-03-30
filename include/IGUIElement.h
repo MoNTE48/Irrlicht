@@ -791,6 +791,13 @@ public:
 	}
 
 
+	//! Returns whether the element takes input from the IME
+	virtual bool acceptsIME()
+	{
+		return false;
+	}
+
+
 protected:
 	// not virtual because needed in constructor
 	void addChildToEnd(IGUIElement* child)

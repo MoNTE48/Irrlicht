@@ -139,6 +139,9 @@ namespace gui
 		//! Updates the absolute position, splits text if required
 		virtual void updateAbsolutePosition() IRR_OVERRIDE;
 
+		//! Returns whether the element takes input from the IME
+		virtual bool acceptsIME() IRR_OVERRIDE;
+
 	protected:
 		//! Breaks the single text line.
 		void breakText();
@@ -148,6 +151,8 @@ namespace gui
 		s32 getLineFromPos(s32 pos);
 		//! adds a letter to the edit box
 		void inputChar(wchar_t c);
+		//! adds a string to the edit box
+		void inputString(const core::stringw &str);
 		//! calculates the current scroll position
 		void calculateScrollPos();
 		//! calculated the FrameRect
