@@ -101,11 +101,9 @@ LOCAL_SRC_FILES := \
 					CVulkanDriver.cpp \
 					CWriteFile.cpp \
 					CXMeshFileLoader.cpp \
-					CXMLReader.cpp \
 					CZipReader.cpp \
 					heap.cpp \
 					Irrlicht.cpp \
-					irrXML.cpp \
 					os.cpp \
 					utf8.cpp
 

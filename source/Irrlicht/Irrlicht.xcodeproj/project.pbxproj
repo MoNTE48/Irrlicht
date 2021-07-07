@@ -31,7 +31,6 @@
 		5E34CA3C1B7F6EBF00F212E8 /* CMemoryFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7ED1B7F517000F212E8 /* CMemoryFile.cpp */; };
 		5E34CA441B7F6EBF00F212E8 /* CReadFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7F51B7F51D900F212E8 /* CReadFile.cpp */; };
 		5E34CA4A1B7F6EBF00F212E8 /* CWriteFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7FB1B7F51D900F212E8 /* CWriteFile.cpp */; };
-		5E34CA4C1B7F6EBF00F212E8 /* CXMLReader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7FD1B7F51D900F212E8 /* CXMLReader.cpp */; };
 		5E34CA511B7F6EBF00F212E8 /* CZipReader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8021B7F51D900F212E8 /* CZipReader.cpp */; };
 		5E34CA591B7F6EBF00F212E8 /* CIrrDeviceStub.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C80D1B7F52AC00F212E8 /* CIrrDeviceStub.cpp */; };
 		5E34CAD51B7F6EC100F212E8 /* CLogger.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8921B7F652600F212E8 /* CLogger.cpp */; };
@@ -99,7 +98,6 @@
 		5E5732D41C18E212003F664E /* CMemoryFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7ED1B7F517000F212E8 /* CMemoryFile.cpp */; };
 		5E5732D81C18E212003F664E /* CReadFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7F51B7F51D900F212E8 /* CReadFile.cpp */; };
 		5E5732DB1C18E212003F664E /* CWriteFile.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7FB1B7F51D900F212E8 /* CWriteFile.cpp */; };
-		5E5732DC1C18E212003F664E /* CXMLReader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7FD1B7F51D900F212E8 /* CXMLReader.cpp */; };
 		5E5732DE1C18E212003F664E /* CZipReader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8021B7F51D900F212E8 /* CZipReader.cpp */; };
 		5E5732E11C18E212003F664E /* CIrrDeviceStub.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C80D1B7F52AC00F212E8 /* CIrrDeviceStub.cpp */; };
 		5E57333B1C18E212003F664E /* CLogger.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8921B7F652600F212E8 /* CLogger.cpp */; };
@@ -209,7 +207,6 @@
 		5E34C7071B7F4AFC00F212E8 /* IBillboardTextSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IBillboardTextSceneNode.h; path = ../../include/IBillboardTextSceneNode.h; sourceTree = "<group>"; };
 		5E34C7081B7F4AFC00F212E8 /* IBoneSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IBoneSceneNode.h; path = ../../include/IBoneSceneNode.h; sourceTree = "<group>"; };
 		5E34C7091B7F4AFC00F212E8 /* ICameraSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ICameraSceneNode.h; path = ../../include/ICameraSceneNode.h; sourceTree = "<group>"; };
-		5E34C70A1B7F4AFC00F212E8 /* IColladaMeshWriter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IColladaMeshWriter.h; path = ../../include/IColladaMeshWriter.h; sourceTree = "<group>"; };
 		5E34C70B1B7F4AFC00F212E8 /* IContextManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IContextManager.h; path = ../../include/IContextManager.h; sourceTree = "<group>"; };
 		5E34C70C1B7F4AFC00F212E8 /* ICursorControl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ICursorControl.h; path = ../../include/ICursorControl.h; sourceTree = "<group>"; };
 		5E34C70D1B7F4AFC00F212E8 /* IDummyTransformationSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IDummyTransformationSceneNode.h; path = ../../include/IDummyTransformationSceneNode.h; sourceTree = "<group>"; };
@@ -298,7 +295,6 @@
 		5E34C7601B7F4AFC00F212E8 /* irrString.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrString.h; path = ../../include/irrString.h; sourceTree = "<group>"; };
 		5E34C7611B7F4AFC00F212E8 /* irrTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrTypes.h; path = ../../include/irrTypes.h; sourceTree = "<group>"; };
 		5E34C7621B7F4AFC00F212E8 /* irrunpack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrunpack.h; path = ../../include/irrunpack.h; sourceTree = "<group>"; };
-		5E34C7631B7F4AFC00F212E8 /* irrXML.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrXML.h; path = ../../include/irrXML.h; sourceTree = "<group>"; };
 		5E34C7641B7F4AFC00F212E8 /* ISceneCollisionManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneCollisionManager.h; path = ../../include/ISceneCollisionManager.h; sourceTree = "<group>"; };
 		5E34C7651B7F4AFC00F212E8 /* ISceneLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneLoader.h; path = ../../include/ISceneLoader.h; sourceTree = "<group>"; };
 		5E34C7661B7F4AFC00F212E8 /* ISceneManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneManager.h; path = ../../include/ISceneManager.h; sourceTree = "<group>"; };
@@ -322,8 +318,6 @@
 		5E34C7781B7F4AFC00F212E8 /* IVideoDriver.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IVideoDriver.h; path = ../../include/IVideoDriver.h; sourceTree = "<group>"; };
 		5E34C77A1B7F4AFC00F212E8 /* IVolumeLightSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IVolumeLightSceneNode.h; path = ../../include/IVolumeLightSceneNode.h; sourceTree = "<group>"; };
 		5E34C77B1B7F4AFC00F212E8 /* IWriteFile.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IWriteFile.h; path = ../../include/IWriteFile.h; sourceTree = "<group>"; };
-		5E34C77C1B7F4AFC00F212E8 /* IXMLReader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IXMLReader.h; path = ../../include/IXMLReader.h; sourceTree = "<group>"; };
-		5E34C77D1B7F4AFC00F212E8 /* IXMLWriter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IXMLWriter.h; path = ../../include/IXMLWriter.h; sourceTree = "<group>"; };
 		5E34C77E1B7F4AFC00F212E8 /* Keycodes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Keycodes.h; path = ../../include/Keycodes.h; sourceTree = "<group>"; };
 		5E34C77F1B7F4AFC00F212E8 /* leakHunter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = leakHunter.h; path = ../../include/leakHunter.h; sourceTree = "<group>"; };
 		5E34C7801B7F4AFC00F212E8 /* line2d.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = line2d.h; path = ../../include/line2d.h; sourceTree = "<group>"; };
@@ -407,9 +401,6 @@
 		5E34C7F61B7F51D900F212E8 /* CReadFile.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CReadFile.h; sourceTree = "<group>"; };
 		5E34C7FB1B7F51D900F212E8 /* CWriteFile.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CWriteFile.cpp; sourceTree = "<group>"; };
 		5E34C7FC1B7F51D900F212E8 /* CWriteFile.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CWriteFile.h; sourceTree = "<group>"; };
-		5E34C7FD1B7F51D900F212E8 /* CXMLReader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CXMLReader.cpp; sourceTree = "<group>"; };
-		5E34C7FE1B7F51D900F212E8 /* CXMLReader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CXMLReader.h; sourceTree = "<group>"; };
-		5E34C7FF1B7F51D900F212E8 /* CXMLReaderImpl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CXMLReaderImpl.h; sourceTree = "<group>"; };
 		5E34C8021B7F51D900F212E8 /* CZipReader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CZipReader.cpp; sourceTree = "<group>"; };
 		5E34C8031B7F51D900F212E8 /* CZipReader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CZipReader.h; sourceTree = "<group>"; };
 		5E34C8041B7F51D900F212E8 /* IAttribute.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = IAttribute.h; sourceTree = "<group>"; };
@@ -667,7 +658,6 @@
 				5E34C7071B7F4AFC00F212E8 /* IBillboardTextSceneNode.h */,
 				5E34C7081B7F4AFC00F212E8 /* IBoneSceneNode.h */,
 				5E34C7091B7F4AFC00F212E8 /* ICameraSceneNode.h */,
-				5E34C70A1B7F4AFC00F212E8 /* IColladaMeshWriter.h */,
 				5E34C70D1B7F4AFC00F212E8 /* IDummyTransformationSceneNode.h */,
 				5E34C70E1B7F4AFC00F212E8 /* IDynamicMeshBuffer.h */,
 				5E34C7131B7F4AFC00F212E8 /* IGeometryCreator.h */,
@@ -744,10 +734,7 @@
 				5E34C7121B7F4AFC00F212E8 /* IFileSystem.h */,
 				8493BC03249DED3F0092813E /* IMemoryReadFile.h */,
 				5E34C7551B7F4AFC00F212E8 /* IReadFile.h */,
-				5E34C7631B7F4AFC00F212E8 /* irrXML.h */,
 				5E34C77B1B7F4AFC00F212E8 /* IWriteFile.h */,
-				5E34C77C1B7F4AFC00F212E8 /* IXMLReader.h */,
-				5E34C77D1B7F4AFC00F212E8 /* IXMLWriter.h */,
 				5E34C7831B7F4AFC00F212E8 /* path.h */,
 			);
 			name = io;
@@ -885,9 +872,6 @@
 				5E34C7F61B7F51D900F212E8 /* CReadFile.h */,
 				5E34C7FB1B7F51D900F212E8 /* CWriteFile.cpp */,
 				5E34C7FC1B7F51D900F212E8 /* CWriteFile.h */,
-				5E34C7FD1B7F51D900F212E8 /* CXMLReader.cpp */,
-				5E34C7FE1B7F51D900F212E8 /* CXMLReader.h */,
-				5E34C7FF1B7F51D900F212E8 /* CXMLReaderImpl.h */,
 				5E34C8021B7F51D900F212E8 /* CZipReader.cpp */,
 				5E34C8031B7F51D900F212E8 /* CZipReader.h */,
 				5E34C8041B7F51D900F212E8 /* IAttribute.h */,
@@ -1265,7 +1249,6 @@
 				5E34CA3C1B7F6EBF00F212E8 /* CMemoryFile.cpp in Sources */,
 				5E34CA441B7F6EBF00F212E8 /* CReadFile.cpp in Sources */,
 				5E34CA4A1B7F6EBF00F212E8 /* CWriteFile.cpp in Sources */,
-				5E34CA4C1B7F6EBF00F212E8 /* CXMLReader.cpp in Sources */,
 				5E34CA511B7F6EBF00F212E8 /* CZipReader.cpp in Sources */,
 				5E34CA591B7F6EBF00F212E8 /* CIrrDeviceStub.cpp in Sources */,
 				5E34CAD51B7F6EC100F212E8 /* CLogger.cpp in Sources */,
@@ -1346,7 +1329,6 @@
 				5E5732D41C18E212003F664E /* CMemoryFile.cpp in Sources */,
 				5E5732D81C18E212003F664E /* CReadFile.cpp in Sources */,
 				5E5732DB1C18E212003F664E /* CWriteFile.cpp in Sources */,
-				5E5732DC1C18E212003F664E /* CXMLReader.cpp in Sources */,
 				5E5732DE1C18E212003F664E /* CZipReader.cpp in Sources */,
 				5E5732E11C18E212003F664E /* CIrrDeviceStub.cpp in Sources */,
 				5E5734081C18E2E2003F664E /* COGLES3Driver.cpp in Sources */,

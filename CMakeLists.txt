@@ -108,10 +108,8 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CWGLManager.cpp
 	source/Irrlicht/CWriteFile.cpp
 	source/Irrlicht/CXMeshFileLoader.cpp
-	source/Irrlicht/CXMLReader.cpp
 	source/Irrlicht/CZipReader.cpp
 	source/Irrlicht/Irrlicht.cpp
-	source/Irrlicht/irrXML.cpp
 	source/Irrlicht/leakHunter.cpp
 	source/Irrlicht/os.cpp
 	source/Irrlicht/utf8.cpp
