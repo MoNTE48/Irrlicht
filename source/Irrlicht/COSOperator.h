@@ -31,11 +31,6 @@ public:
 	//! \return Returns 0 if no string is in there.
 	virtual const c8* getTextFromClipboard() const IRR_OVERRIDE;
 
-	//! gets the processor speed in megahertz
-	//! \param Mhz:
-	//! \return Returns true if successful, false if not
-	virtual bool getProcessorSpeedMHz(u32* MHz) const IRR_OVERRIDE;
-
 	//! gets the total and available system RAM in kB
 	//! \param Total: will contain the total system memory
 	//! \param Avail: will contain the available memory

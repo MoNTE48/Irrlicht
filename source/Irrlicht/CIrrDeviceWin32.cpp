@@ -540,9 +540,6 @@ irr::CIrrDeviceWin32* getDeviceFromHWnd(HWND hWnd)
 
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-	#ifndef WM_MOUSEWHEEL
-	#define WM_MOUSEWHEEL 0x020A
-	#endif
 	#ifndef WHEEL_DELTA
 	#define WHEEL_DELTA 120
 	#endif
@@ -609,12 +606,10 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		// middle and extra buttons
 		if (wParam & MK_MBUTTON)
 			event.MouseInput.ButtonStates |= irr::EMBSM_MIDDLE;
-#if(_WIN32_WINNT >= 0x0500)
 		if (wParam & MK_XBUTTON1)
 			event.MouseInput.ButtonStates |= irr::EMBSM_EXTRA1;
 		if (wParam & MK_XBUTTON2)
 			event.MouseInput.ButtonStates |= irr::EMBSM_EXTRA2;
-#endif
 		event.MouseInput.Wheel = 0.f;
 
 		// wheel
@@ -682,19 +677,18 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 #endif
 			if ( event.KeyInput.Key == irr::KEY_SHIFT )
 			{
-				// this will fail on systems before windows NT/2000/XP, not sure _what_ will return there instead.
-				event.KeyInput.Key = (irr::EKEY_CODE)MapVirtualKey( ((lParam>>16) & 255), MY_MAPVK_VSC_TO_VK_EX );
+				event.KeyInput.Key = (irr::EKEY_CODE)MapVirtualKey( ((lParam>>16) & 255), MAPVK_VSC_TO_VK_EX );
 			}
 			if ( event.KeyInput.Key == irr::KEY_CONTROL )
 			{
-				event.KeyInput.Key = (irr::EKEY_CODE)MapVirtualKey( ((lParam>>16) & 255), MY_MAPVK_VSC_TO_VK_EX );
+				event.KeyInput.Key = (irr::EKEY_CODE)MapVirtualKey( ((lParam>>16) & 255), MAPVK_VSC_TO_VK_EX );
 				// some keyboards will just return LEFT for both - left and right keys. So also check extend bit.
 				if (lParam & 0x1000000)
 					event.KeyInput.Key = irr::KEY_RCONTROL;
 			}
 			if ( event.KeyInput.Key == irr::KEY_MENU )
 			{
-				event.KeyInput.Key = (irr::EKEY_CODE)MapVirtualKey( ((lParam>>16) & 255), MY_MAPVK_VSC_TO_VK_EX );
+				event.KeyInput.Key = (irr::EKEY_CODE)MapVirtualKey( ((lParam>>16) & 255), MAPVK_VSC_TO_VK_EX );
 				if (lParam & 0x1000000)
 					event.KeyInput.Key = irr::KEY_RMENU;
 			}
@@ -1310,8 +1304,9 @@ void CIrrDeviceWin32::getWindowsVersion(core::stringc& out)
 	OSVERSIONINFOEX osvi;
 	BOOL bOsVersionInfoEx;
 
-	ZeroMemory(&osvi, sizeof(OSVERSIONINFOEX));
-	osvi.dwOSVersionInfoSize = sizeof(OSVERSIONINFOEX);
+	ZeroMemory(&osvi, sizeof(OSVERSIONINFO));
+	osvi.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
+	GetVersionEx(&osvi);
 
 	bOsVersionInfoEx = GetVersionEx((OSVERSIONINFO*) &osvi);
 	if (!bOsVersionInfoEx)
@@ -1695,63 +1690,6 @@ void CIrrDeviceWin32::clearSystemMessages()
 	{}
 	while (PeekMessage(&msg, NULL, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE))
 	{}
-}
-
-// shows last error in a messagebox to help internal debugging.
-void CIrrDeviceWin32::ReportLastWinApiError()
-{
-	// (based on code from ovidiucucu from http://www.codeguru.com/forum/showthread.php?t=318721)
-	LPCTSTR pszCaption = __TEXT("Windows SDK Error Report");
-	DWORD dwError = GetLastError();
-
-	if(NOERROR == dwError)
-	{
-		MessageBox(NULL, __TEXT("No error"), pszCaption, MB_OK);
-	}
-	else
-	{
-		const DWORD dwFormatControl = FORMAT_MESSAGE_ALLOCATE_BUFFER |
-										FORMAT_MESSAGE_IGNORE_INSERTS |
-										FORMAT_MESSAGE_FROM_SYSTEM;
-
-		LPVOID pTextBuffer = NULL;
-		DWORD dwCount = FormatMessage(dwFormatControl,
-										NULL,
-										dwError,
-										0,
-										(LPTSTR) &pTextBuffer,
-										0,
-										NULL);
-		if(0 != dwCount)
-		{
-			MessageBox(NULL, (LPCTSTR)pTextBuffer, pszCaption, MB_OK|MB_ICONERROR);
-			LocalFree(pTextBuffer);
-		}
-		else
-		{
-			MessageBox(NULL, __TEXT("Unknown error"), pszCaption, MB_OK|MB_ICONERROR);
-		}
-	}
-}
-
-// Same function Windows offers in VersionHelpers.h, but we can't use that as it's not available in older sdk's (minimum is SDK 8.1)
-bool CIrrDeviceWin32::isWindowsVistaOrGreater()
-{
-#if (_WIN32_WINNT >= 0x0500)
-	OSVERSIONINFOEX osvi;
-	ZeroMemory(&osvi, sizeof(OSVERSIONINFOEX));
-	osvi.dwOSVersionInfoSize = sizeof(OSVERSIONINFOEX);
-	osvi.dwMajorVersion = 6; //  Windows Vista
-
-	if ( !GetVersionEx((OSVERSIONINFO*)&osvi) )
-	{
-		return false;
-	}
-
-	return VerifyVersionInfo(&osvi, VER_MAJORVERSION, VerSetConditionMask(0, VER_MAJORVERSION, VER_GREATER_EQUAL)) ? true : false;
-#else
-    return false;
-#endif
 }
 
 // Convert an Irrlicht texture to a Windows cursor
