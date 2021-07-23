@@ -43,7 +43,6 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CFileList.cpp
 	source/Irrlicht/CFileSystem.cpp
 	source/Irrlicht/CFPSCounter.cpp
-	source/Irrlicht/CGeometryCreator.cpp
 	source/Irrlicht/CGLXManager.cpp
 	source/Irrlicht/CGUIButton.cpp
 	source/Irrlicht/CGUICheckBox.cpp
@@ -73,18 +72,14 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CIrrDeviceSDL.cpp
 	source/Irrlicht/CIrrDeviceStub.cpp
 	source/Irrlicht/CIrrDeviceWin32.cpp
-	source/Irrlicht/CLightSceneNode.cpp
 	source/Irrlicht/CLimitReadFile.cpp
 	source/Irrlicht/CLogger.cpp
 	source/Irrlicht/CMemoryFile.cpp
 	source/Irrlicht/CMeshCache.cpp
 	source/Irrlicht/CMeshManipulator.cpp
 	source/Irrlicht/CMeshSceneNode.cpp
-	source/Irrlicht/CMeshTextureLoader.cpp
-	source/Irrlicht/CMetaTriangleSelector.cpp
 	source/Irrlicht/CNullDriver.cpp
 	source/Irrlicht/COBJMeshFileLoader.cpp
-	source/Irrlicht/COctreeTriangleSelector.cpp
 	source/Irrlicht/COGLES3Driver.cpp
 	source/Irrlicht/COpenGLCacheHandler.cpp
 	source/Irrlicht/COpenGLDriver.cpp
@@ -96,15 +91,8 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/COSOperator.cpp
 	source/Irrlicht/CProfiler.cpp
 	source/Irrlicht/CReadFile.cpp
-	source/Irrlicht/CSceneCollisionManager.cpp
 	source/Irrlicht/CSceneManager.cpp
 	source/Irrlicht/CSkinnedMesh.cpp
-	source/Irrlicht/CSkyBoxSceneNode.cpp
-	source/Irrlicht/CTerrainTriangleSelector.cpp
-	source/Irrlicht/CTextSceneNode.cpp
-	source/Irrlicht/CTriangleBBSelector.cpp
-	source/Irrlicht/CTriangleSelector.cpp
-	source/Irrlicht/CVolumeLightSceneNode.cpp
 	source/Irrlicht/CWGLManager.cpp
 	source/Irrlicht/CWriteFile.cpp
 	source/Irrlicht/CXMeshFileLoader.cpp

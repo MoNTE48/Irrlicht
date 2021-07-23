@@ -35,11 +35,11 @@ VERSION_RELEASE = 0
 # make CC=gcc win32
 
 #List of object files, separated based on engine architecture
-IRRMESHLOADER = CB3DMeshFileLoader.o COBJMeshFileLoader.o CXMeshFileLoader.o CMeshTextureLoader.o
+IRRMESHLOADER = CB3DMeshFileLoader.o COBJMeshFileLoader.o CXMeshFileLoader.o
 IRRMESHOBJ = $(IRRMESHLOADER) \
 	CSkinnedMesh.o CBoneSceneNode.o CMeshSceneNode.o \
 	CAnimatedMeshSceneNode.o
-IRROBJ = CBillboardSceneNode.o CCameraSceneNode.o CDummyTransformationSceneNode.o CEmptySceneNode.o CGeometryCreator.o CLightSceneNode.o CMeshManipulator.o CMetaTriangleSelector.o COctreeTriangleSelector.o CSceneCollisionManager.o CSceneManager.o CSkyBoxSceneNode.o CTerrainTriangleSelector.o CVolumeLightSceneNode.o CTextSceneNode.o CTriangleBBSelector.o CTriangleSelector.o CMeshCache.o CDefaultSceneNodeFactory.o
+IRROBJ = CBillboardSceneNode.o CCameraSceneNode.o CDummyTransformationSceneNode.o CEmptySceneNode.o CMeshManipulator.o CSceneManager.o CMeshCache.o CDefaultSceneNodeFactory.o
 IRRDRVROBJ = CNullDriver.o COpenGLCacheHandler.o COpenGLDriver.o COpenGLNormalMapRenderer.o COpenGLParallaxMapRenderer.o COpenGLShaderMaterialRenderer.o COpenGLSLMaterialRenderer.o COpenGLExtensionHandler.o \
 	COGLES3Driver.o
 IRRIMAGEOBJ = CColorConverter.o CImage.o CImageLoaderJPG.o CImageLoaderPNG.o CImageLoaderTGA.o \

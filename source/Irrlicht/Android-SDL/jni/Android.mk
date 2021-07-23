@@ -41,7 +41,6 @@ LOCAL_SRC_FILES := \
 					CFileSystem.cpp \
 					CFPSCounter.cpp \
 					leakHunter.cpp \
-					CGeometryCreator.cpp \
 					CGUIButton.cpp \
 					CGUICheckBox.cpp \
 					CGUIComboBox.cpp \
@@ -66,18 +65,14 @@ LOCAL_SRC_FILES := \
 					CImageWriterPNG.cpp \
 					CIrrDeviceSDL.cpp \
 					CIrrDeviceStub.cpp \
-					CLightSceneNode.cpp \
 					CLimitReadFile.cpp \
 					CLogger.cpp \
 					CMemoryFile.cpp \
 					CMeshCache.cpp \
 					CMeshManipulator.cpp \
 					CMeshSceneNode.cpp \
-					CMeshTextureLoader.cpp \
-					CMetaTriangleSelector.cpp \
 					CNullDriver.cpp \
 					COBJMeshFileLoader.cpp \
-					COctreeTriangleSelector.cpp \
 					COGLES3Driver.cpp \
 					COpenGLCacheHandler.cpp \
 					COpenGLDriver.cpp \
@@ -89,15 +84,8 @@ LOCAL_SRC_FILES := \
 					COSOperator.cpp \
 					CProfiler.cpp \
 					CReadFile.cpp \
-					CSceneCollisionManager.cpp \
 					CSceneManager.cpp \
 					CSkinnedMesh.cpp \
-					CSkyBoxSceneNode.cpp \
-					CTerrainTriangleSelector.cpp \
-					CTextSceneNode.cpp \
-					CTriangleBBSelector.cpp \
-					CTriangleSelector.cpp \
-					CVolumeLightSceneNode.cpp \
 					CVulkanDriver.cpp \
 					CWriteFile.cpp \
 					CXMeshFileLoader.cpp \

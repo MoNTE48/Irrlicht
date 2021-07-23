@@ -156,21 +156,14 @@ public:
 		return MeshNodeParent.getAbsolutePosition();
 	}
 
-	virtual ITriangleSelector* getTriangleSelector() const IRR_OVERRIDE
-	{
-		return MeshNodeParent.getTriangleSelector();
-	}
-
 	// Not allowing any of that stuff
 	virtual void OnRegisterSceneNode()IRR_OVERRIDE {}
 	virtual void OnAnimate(u32 timeMs) IRR_OVERRIDE {}
 	virtual void addChild(ISceneNode* child) IRR_OVERRIDE {}
-	virtual void addAnimator(ISceneNodeAnimator* animator) IRR_OVERRIDE {}
 	virtual void setScale(const core::vector3df& scale) IRR_OVERRIDE {}
 	virtual void setRotation(const core::vector3df& rotation) IRR_OVERRIDE {}
 	virtual void setPosition(const core::vector3df& newpos) IRR_OVERRIDE {}
 	virtual void setParent(ISceneNode* newParent) IRR_OVERRIDE {}
-	virtual void setTriangleSelector(ITriangleSelector* selector) IRR_OVERRIDE {}
 	virtual void updateAbsolutePosition() IRR_OVERRIDE {}
 	virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options=0) const IRR_OVERRIDE {}
 	virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options=0) IRR_OVERRIDE	{}

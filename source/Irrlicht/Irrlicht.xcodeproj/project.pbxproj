@@ -39,13 +39,7 @@
 		5E34CADD1B7F6EC100F212E8 /* Irrlicht.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C89A1B7F652600F212E8 /* Irrlicht.cpp */; };
 		5E34CADF1B7F6EC100F212E8 /* os.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C89C1B7F652600F212E8 /* os.cpp */; };
 		5E34CAE11B7F6EC100F212E8 /* utf8.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C89E1B7F652600F212E8 /* utf8.cpp */; };
-		5E34CAF41B7F6EC100F212E8 /* CMetaTriangleSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8CC1B7F66E600F212E8 /* CMetaTriangleSelector.cpp */; };
-		5E34CAF61B7F6EC100F212E8 /* COctreeTriangleSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8CE1B7F66E600F212E8 /* COctreeTriangleSelector.cpp */; };
-		5E34CAF81B7F6EC100F212E8 /* CSceneCollisionManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8D01B7F66E600F212E8 /* CSceneCollisionManager.cpp */; };
-		5E34CAFC1B7F6EC100F212E8 /* CTriangleBBSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8D41B7F66E600F212E8 /* CTriangleBBSelector.cpp */; };
-		5E34CAFE1B7F6EC100F212E8 /* CTriangleSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8D61B7F66E600F212E8 /* CTriangleSelector.cpp */; };
 		5E34CB081B7F6EC200F212E8 /* CB3DMeshFileLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8E01B7F680200F212E8 /* CB3DMeshFileLoader.cpp */; };
-		5E34CB1C1B7F6EC200F212E8 /* CMeshTextureLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8F41B7F680200F212E8 /* CMeshTextureLoader.cpp */; };
 		5E34CB231B7F6EC200F212E8 /* COBJMeshFileLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8FB1B7F680200F212E8 /* COBJMeshFileLoader.cpp */; };
 		5E34CB2F1B7F6EC200F212E8 /* CSkinnedMesh.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9071B7F680200F212E8 /* CSkinnedMesh.cpp */; };
 		5E34CB351B7F6EC200F212E8 /* CXMeshFileLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C90D1B7F680200F212E8 /* CXMeshFileLoader.cpp */; };
@@ -55,13 +49,8 @@
 		5E34CB581B7F6EC300F212E8 /* CCameraSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9301B7F68D600F212E8 /* CCameraSceneNode.cpp */; };
 		5E34CB5C1B7F6EC300F212E8 /* CDummyTransformationSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9341B7F68D600F212E8 /* CDummyTransformationSceneNode.cpp */; };
 		5E34CB5E1B7F6EC300F212E8 /* CEmptySceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9361B7F68D600F212E8 /* CEmptySceneNode.cpp */; };
-		5E34CB601B7F6EC300F212E8 /* CLightSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9381B7F68D600F212E8 /* CLightSceneNode.cpp */; };
 		5E34CB621B7F6EC300F212E8 /* CMeshSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C93A1B7F68D600F212E8 /* CMeshSceneNode.cpp */; };
-		5E34CB6A1B7F6EC400F212E8 /* CSkyBoxSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9421B7F68D600F212E8 /* CSkyBoxSceneNode.cpp */; };
-		5E34CB721B7F6EC400F212E8 /* CTextSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C94A1B7F68D600F212E8 /* CTextSceneNode.cpp */; };
-		5E34CB741B7F6EC400F212E8 /* CVolumeLightSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C94C1B7F68D600F212E8 /* CVolumeLightSceneNode.cpp */; };
 		5E34CB841B7F6EC400F212E8 /* CDefaultSceneNodeFactory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */; };
-		5E34CB861B7F6EC400F212E8 /* CGeometryCreator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B11B7F664100F212E8 /* CGeometryCreator.cpp */; };
 		5E34CB881B7F6EC400F212E8 /* CMeshCache.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */; };
 		5E34CB8A1B7F6EC400F212E8 /* CMeshManipulator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */; };
 		5E34CB8C1B7F6EC400F212E8 /* CSceneManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B71B7F664100F212E8 /* CSceneManager.cpp */; };
@@ -106,13 +95,7 @@
 		5E57333E1C18E212003F664E /* Irrlicht.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C89A1B7F652600F212E8 /* Irrlicht.cpp */; };
 		5E5733401C18E212003F664E /* os.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C89C1B7F652600F212E8 /* os.cpp */; };
 		5E5733411C18E212003F664E /* utf8.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C89E1B7F652600F212E8 /* utf8.cpp */; };
-		5E57334B1C18E212003F664E /* CMetaTriangleSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8CC1B7F66E600F212E8 /* CMetaTriangleSelector.cpp */; };
-		5E57334C1C18E212003F664E /* COctreeTriangleSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8CE1B7F66E600F212E8 /* COctreeTriangleSelector.cpp */; };
-		5E57334D1C18E212003F664E /* CSceneCollisionManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8D01B7F66E600F212E8 /* CSceneCollisionManager.cpp */; };
-		5E57334F1C18E212003F664E /* CTriangleBBSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8D41B7F66E600F212E8 /* CTriangleBBSelector.cpp */; };
-		5E5733501C18E212003F664E /* CTriangleSelector.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8D61B7F66E600F212E8 /* CTriangleSelector.cpp */; };
 		5E5733551C18E212003F664E /* CB3DMeshFileLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8E01B7F680200F212E8 /* CB3DMeshFileLoader.cpp */; };
-		5E57335F1C18E212003F664E /* CMeshTextureLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8F41B7F680200F212E8 /* CMeshTextureLoader.cpp */; };
 		5E5733621C18E212003F664E /* COBJMeshFileLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8FB1B7F680200F212E8 /* COBJMeshFileLoader.cpp */; };
 		5E5733681C18E212003F664E /* CSkinnedMesh.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9071B7F680200F212E8 /* CSkinnedMesh.cpp */; };
 		5E57336B1C18E212003F664E /* CXMeshFileLoader.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C90D1B7F680200F212E8 /* CXMeshFileLoader.cpp */; };
@@ -122,13 +105,8 @@
 		5E57337C1C18E212003F664E /* CCameraSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9301B7F68D600F212E8 /* CCameraSceneNode.cpp */; };
 		5E57337E1C18E212003F664E /* CDummyTransformationSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9341B7F68D600F212E8 /* CDummyTransformationSceneNode.cpp */; };
 		5E57337F1C18E212003F664E /* CEmptySceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9361B7F68D600F212E8 /* CEmptySceneNode.cpp */; };
-		5E5733801C18E212003F664E /* CLightSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9381B7F68D600F212E8 /* CLightSceneNode.cpp */; };
 		5E5733811C18E212003F664E /* CMeshSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C93A1B7F68D600F212E8 /* CMeshSceneNode.cpp */; };
-		5E5733851C18E212003F664E /* CSkyBoxSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9421B7F68D600F212E8 /* CSkyBoxSceneNode.cpp */; };
-		5E5733891C18E212003F664E /* CTextSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C94A1B7F68D600F212E8 /* CTextSceneNode.cpp */; };
-		5E57338A1C18E212003F664E /* CVolumeLightSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C94C1B7F68D600F212E8 /* CVolumeLightSceneNode.cpp */; };
 		5E5733931C18E212003F664E /* CDefaultSceneNodeFactory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */; };
-		5E5733941C18E212003F664E /* CGeometryCreator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B11B7F664100F212E8 /* CGeometryCreator.cpp */; };
 		5E5733951C18E212003F664E /* CMeshCache.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */; };
 		5E5733961C18E212003F664E /* CMeshManipulator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */; };
 		5E5733971C18E212003F664E /* CSceneManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B71B7F664100F212E8 /* CSceneManager.cpp */; };
@@ -191,20 +169,16 @@
 		5E34C6F61B7F4AFB00F212E8 /* EMeshWriterEnums.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMeshWriterEnums.h; path = ../../include/EMeshWriterEnums.h; sourceTree = "<group>"; };
 		5E34C6F71B7F4AFB00F212E8 /* EMessageBoxFlags.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMessageBoxFlags.h; path = ../../include/EMessageBoxFlags.h; sourceTree = "<group>"; };
 		5E34C6F81B7F4AFB00F212E8 /* EPrimitiveTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EPrimitiveTypes.h; path = ../../include/EPrimitiveTypes.h; sourceTree = "<group>"; };
-		5E34C6F91B7F4AFB00F212E8 /* ESceneNodeAnimatorTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ESceneNodeAnimatorTypes.h; path = ../../include/ESceneNodeAnimatorTypes.h; sourceTree = "<group>"; };
 		5E34C6FA1B7F4AFC00F212E8 /* ESceneNodeTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ESceneNodeTypes.h; path = ../../include/ESceneNodeTypes.h; sourceTree = "<group>"; };
 		5E34C6FB1B7F4AFC00F212E8 /* EShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EShaderTypes.h; path = ../../include/EShaderTypes.h; sourceTree = "<group>"; };
 		5E34C6FC1B7F4AFC00F212E8 /* ETerrainElements.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ETerrainElements.h; path = ../../include/ETerrainElements.h; sourceTree = "<group>"; };
 		5E34C6FE1B7F4AFC00F212E8 /* fast_atof.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = fast_atof.h; path = ../../include/fast_atof.h; sourceTree = "<group>"; };
 		5E34C6FF1B7F4AFC00F212E8 /* heapsort.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = heapsort.h; path = ../../include/heapsort.h; sourceTree = "<group>"; };
 		5E34C7001B7F4AFC00F212E8 /* IAnimatedMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMesh.h; path = ../../include/IAnimatedMesh.h; sourceTree = "<group>"; };
-		5E34C7011B7F4AFC00F212E8 /* IAnimatedMeshMD2.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMeshMD2.h; path = ../../include/IAnimatedMeshMD2.h; sourceTree = "<group>"; };
-		5E34C7021B7F4AFC00F212E8 /* IAnimatedMeshMD3.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMeshMD3.h; path = ../../include/IAnimatedMeshMD3.h; sourceTree = "<group>"; };
 		5E34C7031B7F4AFC00F212E8 /* IAnimatedMeshSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMeshSceneNode.h; path = ../../include/IAnimatedMeshSceneNode.h; sourceTree = "<group>"; };
 		5E34C7041B7F4AFC00F212E8 /* IAttributeExchangingObject.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAttributeExchangingObject.h; path = ../../include/IAttributeExchangingObject.h; sourceTree = "<group>"; };
 		5E34C7051B7F4AFC00F212E8 /* IAttributes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAttributes.h; path = ../../include/IAttributes.h; sourceTree = "<group>"; };
 		5E34C7061B7F4AFC00F212E8 /* IBillboardSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IBillboardSceneNode.h; path = ../../include/IBillboardSceneNode.h; sourceTree = "<group>"; };
-		5E34C7071B7F4AFC00F212E8 /* IBillboardTextSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IBillboardTextSceneNode.h; path = ../../include/IBillboardTextSceneNode.h; sourceTree = "<group>"; };
 		5E34C7081B7F4AFC00F212E8 /* IBoneSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IBoneSceneNode.h; path = ../../include/IBoneSceneNode.h; sourceTree = "<group>"; };
 		5E34C7091B7F4AFC00F212E8 /* ICameraSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ICameraSceneNode.h; path = ../../include/ICameraSceneNode.h; sourceTree = "<group>"; };
 		5E34C70B1B7F4AFC00F212E8 /* IContextManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IContextManager.h; path = ../../include/IContextManager.h; sourceTree = "<group>"; };
@@ -215,7 +189,6 @@
 		5E34C7101B7F4AFC00F212E8 /* IFileArchive.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IFileArchive.h; path = ../../include/IFileArchive.h; sourceTree = "<group>"; };
 		5E34C7111B7F4AFC00F212E8 /* IFileList.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IFileList.h; path = ../../include/IFileList.h; sourceTree = "<group>"; };
 		5E34C7121B7F4AFC00F212E8 /* IFileSystem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IFileSystem.h; path = ../../include/IFileSystem.h; sourceTree = "<group>"; };
-		5E34C7131B7F4AFC00F212E8 /* IGeometryCreator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGeometryCreator.h; path = ../../include/IGeometryCreator.h; sourceTree = "<group>"; };
 		5E34C7141B7F4AFC00F212E8 /* IGPUProgrammingServices.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGPUProgrammingServices.h; path = ../../include/IGPUProgrammingServices.h; sourceTree = "<group>"; };
 		5E34C7151B7F4AFC00F212E8 /* IGUIButton.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIButton.h; path = ../../include/IGUIButton.h; sourceTree = "<group>"; };
 		5E34C7161B7F4AFC00F212E8 /* IGUICheckBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUICheckBox.h; path = ../../include/IGUICheckBox.h; sourceTree = "<group>"; };
@@ -249,8 +222,6 @@
 		5E34C7321B7F4AFC00F212E8 /* IImageLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IImageLoader.h; path = ../../include/IImageLoader.h; sourceTree = "<group>"; };
 		5E34C7331B7F4AFC00F212E8 /* IImageWriter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IImageWriter.h; path = ../../include/IImageWriter.h; sourceTree = "<group>"; };
 		5E34C7341B7F4AFC00F212E8 /* IIndexBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IIndexBuffer.h; path = ../../include/IIndexBuffer.h; sourceTree = "<group>"; };
-		5E34C7351B7F4AFC00F212E8 /* ILightManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ILightManager.h; path = ../../include/ILightManager.h; sourceTree = "<group>"; };
-		5E34C7361B7F4AFC00F212E8 /* ILightSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ILightSceneNode.h; path = ../../include/ILightSceneNode.h; sourceTree = "<group>"; };
 		5E34C7371B7F4AFC00F212E8 /* ILogger.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ILogger.h; path = ../../include/ILogger.h; sourceTree = "<group>"; };
 		5E34C7381B7F4AFC00F212E8 /* IMaterialRenderer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMaterialRenderer.h; path = ../../include/IMaterialRenderer.h; sourceTree = "<group>"; };
 		5E34C7391B7F4AFC00F212E8 /* IMaterialRendererServices.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMaterialRendererServices.h; path = ../../include/IMaterialRendererServices.h; sourceTree = "<group>"; };
@@ -260,26 +231,9 @@
 		5E34C73D1B7F4AFC00F212E8 /* IMeshLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMeshLoader.h; path = ../../include/IMeshLoader.h; sourceTree = "<group>"; };
 		5E34C73E1B7F4AFC00F212E8 /* IMeshManipulator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMeshManipulator.h; path = ../../include/IMeshManipulator.h; sourceTree = "<group>"; };
 		5E34C73F1B7F4AFC00F212E8 /* IMeshSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMeshSceneNode.h; path = ../../include/IMeshSceneNode.h; sourceTree = "<group>"; };
-		5E34C7401B7F4AFC00F212E8 /* IMeshTextureLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMeshTextureLoader.h; path = ../../include/IMeshTextureLoader.h; sourceTree = "<group>"; };
 		5E34C7411B7F4AFC00F212E8 /* IMeshWriter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMeshWriter.h; path = ../../include/IMeshWriter.h; sourceTree = "<group>"; };
-		5E34C7421B7F4AFC00F212E8 /* IMetaTriangleSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMetaTriangleSelector.h; path = ../../include/IMetaTriangleSelector.h; sourceTree = "<group>"; };
 		5E34C7431B7F4AFC00F212E8 /* IOSOperator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IOSOperator.h; path = ../../include/IOSOperator.h; sourceTree = "<group>"; };
-		5E34C7441B7F4AFC00F212E8 /* IParticleAffector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleAffector.h; path = ../../include/IParticleAffector.h; sourceTree = "<group>"; };
-		5E34C7451B7F4AFC00F212E8 /* IParticleAnimatedMeshSceneNodeEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleAnimatedMeshSceneNodeEmitter.h; path = ../../include/IParticleAnimatedMeshSceneNodeEmitter.h; sourceTree = "<group>"; };
-		5E34C7461B7F4AFC00F212E8 /* IParticleAttractionAffector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleAttractionAffector.h; path = ../../include/IParticleAttractionAffector.h; sourceTree = "<group>"; };
-		5E34C7471B7F4AFC00F212E8 /* IParticleBoxEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleBoxEmitter.h; path = ../../include/IParticleBoxEmitter.h; sourceTree = "<group>"; };
-		5E34C7481B7F4AFC00F212E8 /* IParticleCylinderEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleCylinderEmitter.h; path = ../../include/IParticleCylinderEmitter.h; sourceTree = "<group>"; };
-		5E34C7491B7F4AFC00F212E8 /* IParticleEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleEmitter.h; path = ../../include/IParticleEmitter.h; sourceTree = "<group>"; };
-		5E34C74A1B7F4AFC00F212E8 /* IParticleFadeOutAffector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleFadeOutAffector.h; path = ../../include/IParticleFadeOutAffector.h; sourceTree = "<group>"; };
-		5E34C74B1B7F4AFC00F212E8 /* IParticleGravityAffector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleGravityAffector.h; path = ../../include/IParticleGravityAffector.h; sourceTree = "<group>"; };
-		5E34C74C1B7F4AFC00F212E8 /* IParticleMeshEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleMeshEmitter.h; path = ../../include/IParticleMeshEmitter.h; sourceTree = "<group>"; };
-		5E34C74D1B7F4AFC00F212E8 /* IParticleRingEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleRingEmitter.h; path = ../../include/IParticleRingEmitter.h; sourceTree = "<group>"; };
-		5E34C74E1B7F4AFC00F212E8 /* IParticleRotationAffector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleRotationAffector.h; path = ../../include/IParticleRotationAffector.h; sourceTree = "<group>"; };
-		5E34C74F1B7F4AFC00F212E8 /* IParticleSphereEmitter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleSphereEmitter.h; path = ../../include/IParticleSphereEmitter.h; sourceTree = "<group>"; };
-		5E34C7501B7F4AFC00F212E8 /* IParticleSystemSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IParticleSystemSceneNode.h; path = ../../include/IParticleSystemSceneNode.h; sourceTree = "<group>"; };
 		5E34C7511B7F4AFC00F212E8 /* IProfiler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IProfiler.h; path = ../../include/IProfiler.h; sourceTree = "<group>"; };
-		5E34C7521B7F4AFC00F212E8 /* IQ3LevelMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IQ3LevelMesh.h; path = ../../include/IQ3LevelMesh.h; sourceTree = "<group>"; };
-		5E34C7531B7F4AFC00F212E8 /* IQ3Shader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IQ3Shader.h; path = ../../include/IQ3Shader.h; sourceTree = "<group>"; };
 		5E34C7541B7F4AFC00F212E8 /* IRandomizer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IRandomizer.h; path = ../../include/IRandomizer.h; sourceTree = "<group>"; };
 		5E34C7551B7F4AFC00F212E8 /* IReadFile.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IReadFile.h; path = ../../include/IReadFile.h; sourceTree = "<group>"; };
 		5E34C7561B7F4AFC00F212E8 /* IReferenceCounted.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IReferenceCounted.h; path = ../../include/IReferenceCounted.h; sourceTree = "<group>"; };
@@ -295,28 +249,17 @@
 		5E34C7601B7F4AFC00F212E8 /* irrString.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrString.h; path = ../../include/irrString.h; sourceTree = "<group>"; };
 		5E34C7611B7F4AFC00F212E8 /* irrTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrTypes.h; path = ../../include/irrTypes.h; sourceTree = "<group>"; };
 		5E34C7621B7F4AFC00F212E8 /* irrunpack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrunpack.h; path = ../../include/irrunpack.h; sourceTree = "<group>"; };
-		5E34C7641B7F4AFC00F212E8 /* ISceneCollisionManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneCollisionManager.h; path = ../../include/ISceneCollisionManager.h; sourceTree = "<group>"; };
 		5E34C7651B7F4AFC00F212E8 /* ISceneLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneLoader.h; path = ../../include/ISceneLoader.h; sourceTree = "<group>"; };
 		5E34C7661B7F4AFC00F212E8 /* ISceneManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneManager.h; path = ../../include/ISceneManager.h; sourceTree = "<group>"; };
 		5E34C7671B7F4AFC00F212E8 /* ISceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNode.h; path = ../../include/ISceneNode.h; sourceTree = "<group>"; };
-		5E34C7681B7F4AFC00F212E8 /* ISceneNodeAnimator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeAnimator.h; path = ../../include/ISceneNodeAnimator.h; sourceTree = "<group>"; };
-		5E34C7691B7F4AFC00F212E8 /* ISceneNodeAnimatorCameraFPS.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeAnimatorCameraFPS.h; path = ../../include/ISceneNodeAnimatorCameraFPS.h; sourceTree = "<group>"; };
-		5E34C76A1B7F4AFC00F212E8 /* ISceneNodeAnimatorCameraMaya.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeAnimatorCameraMaya.h; path = ../../include/ISceneNodeAnimatorCameraMaya.h; sourceTree = "<group>"; };
-		5E34C76B1B7F4AFC00F212E8 /* ISceneNodeAnimatorCollisionResponse.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeAnimatorCollisionResponse.h; path = ../../include/ISceneNodeAnimatorCollisionResponse.h; sourceTree = "<group>"; };
-		5E34C76C1B7F4AFC00F212E8 /* ISceneNodeAnimatorFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeAnimatorFactory.h; path = ../../include/ISceneNodeAnimatorFactory.h; sourceTree = "<group>"; };
 		5E34C76D1B7F4AFC00F212E8 /* ISceneNodeFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeFactory.h; path = ../../include/ISceneNodeFactory.h; sourceTree = "<group>"; };
 		5E34C76E1B7F4AFC00F212E8 /* ISceneUserDataSerializer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneUserDataSerializer.h; path = ../../include/ISceneUserDataSerializer.h; sourceTree = "<group>"; };
 		5E34C76F1B7F4AFC00F212E8 /* IShaderConstantSetCallBack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IShaderConstantSetCallBack.h; path = ../../include/IShaderConstantSetCallBack.h; sourceTree = "<group>"; };
-		5E34C7701B7F4AFC00F212E8 /* IShadowVolumeSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IShadowVolumeSceneNode.h; path = ../../include/IShadowVolumeSceneNode.h; sourceTree = "<group>"; };
 		5E34C7711B7F4AFC00F212E8 /* ISkinnedMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISkinnedMesh.h; path = ../../include/ISkinnedMesh.h; sourceTree = "<group>"; };
-		5E34C7721B7F4AFC00F212E8 /* ITerrainSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ITerrainSceneNode.h; path = ../../include/ITerrainSceneNode.h; sourceTree = "<group>"; };
-		5E34C7731B7F4AFC00F212E8 /* ITextSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ITextSceneNode.h; path = ../../include/ITextSceneNode.h; sourceTree = "<group>"; };
 		5E34C7741B7F4AFC00F212E8 /* ITexture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ITexture.h; path = ../../include/ITexture.h; sourceTree = "<group>"; };
 		5E34C7751B7F4AFC00F212E8 /* ITimer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ITimer.h; path = ../../include/ITimer.h; sourceTree = "<group>"; };
-		5E34C7761B7F4AFC00F212E8 /* ITriangleSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ITriangleSelector.h; path = ../../include/ITriangleSelector.h; sourceTree = "<group>"; };
 		5E34C7771B7F4AFC00F212E8 /* IVertexBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IVertexBuffer.h; path = ../../include/IVertexBuffer.h; sourceTree = "<group>"; };
 		5E34C7781B7F4AFC00F212E8 /* IVideoDriver.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IVideoDriver.h; path = ../../include/IVideoDriver.h; sourceTree = "<group>"; };
-		5E34C77A1B7F4AFC00F212E8 /* IVolumeLightSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IVolumeLightSceneNode.h; path = ../../include/IVolumeLightSceneNode.h; sourceTree = "<group>"; };
 		5E34C77B1B7F4AFC00F212E8 /* IWriteFile.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IWriteFile.h; path = ../../include/IWriteFile.h; sourceTree = "<group>"; };
 		5E34C77E1B7F4AFC00F212E8 /* Keycodes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Keycodes.h; path = ../../include/Keycodes.h; sourceTree = "<group>"; };
 		5E34C77F1B7F4AFC00F212E8 /* leakHunter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = leakHunter.h; path = ../../include/leakHunter.h; sourceTree = "<group>"; };
@@ -420,38 +363,20 @@
 		5E34C89E1B7F652600F212E8 /* utf8.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = utf8.cpp; sourceTree = "<group>"; };
 		5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CDefaultSceneNodeFactory.cpp; sourceTree = "<group>"; };
 		5E34C8B01B7F664100F212E8 /* CDefaultSceneNodeFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CDefaultSceneNodeFactory.h; sourceTree = "<group>"; };
-		5E34C8B11B7F664100F212E8 /* CGeometryCreator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CGeometryCreator.cpp; sourceTree = "<group>"; };
-		5E34C8B21B7F664100F212E8 /* CGeometryCreator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CGeometryCreator.h; sourceTree = "<group>"; };
 		5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMeshCache.cpp; sourceTree = "<group>"; };
 		5E34C8B41B7F664100F212E8 /* CMeshCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMeshCache.h; sourceTree = "<group>"; };
 		5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMeshManipulator.cpp; sourceTree = "<group>"; };
 		5E34C8B61B7F664100F212E8 /* CMeshManipulator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMeshManipulator.h; sourceTree = "<group>"; };
 		5E34C8B71B7F664100F212E8 /* CSceneManager.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSceneManager.cpp; sourceTree = "<group>"; };
 		5E34C8B81B7F664100F212E8 /* CSceneManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSceneManager.h; sourceTree = "<group>"; };
-		5E34C8B91B7F664100F212E8 /* Octree.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Octree.h; sourceTree = "<group>"; };
-		5E34C8CC1B7F66E600F212E8 /* CMetaTriangleSelector.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMetaTriangleSelector.cpp; sourceTree = "<group>"; };
-		5E34C8CD1B7F66E600F212E8 /* CMetaTriangleSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMetaTriangleSelector.h; sourceTree = "<group>"; };
-		5E34C8CE1B7F66E600F212E8 /* COctreeTriangleSelector.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = COctreeTriangleSelector.cpp; sourceTree = "<group>"; };
-		5E34C8CF1B7F66E600F212E8 /* COctreeTriangleSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COctreeTriangleSelector.h; sourceTree = "<group>"; };
-		5E34C8D01B7F66E600F212E8 /* CSceneCollisionManager.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSceneCollisionManager.cpp; sourceTree = "<group>"; };
-		5E34C8D11B7F66E600F212E8 /* CSceneCollisionManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSceneCollisionManager.h; sourceTree = "<group>"; };
-		5E34C8D31B7F66E600F212E8 /* CTerrainTriangleSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CTerrainTriangleSelector.h; sourceTree = "<group>"; };
-		5E34C8D41B7F66E600F212E8 /* CTriangleBBSelector.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CTriangleBBSelector.cpp; sourceTree = "<group>"; };
-		5E34C8D51B7F66E600F212E8 /* CTriangleBBSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CTriangleBBSelector.h; sourceTree = "<group>"; };
-		5E34C8D61B7F66E600F212E8 /* CTriangleSelector.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CTriangleSelector.cpp; sourceTree = "<group>"; };
-		5E34C8D71B7F66E600F212E8 /* CTriangleSelector.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CTriangleSelector.h; sourceTree = "<group>"; };
 		5E34C8E01B7F680200F212E8 /* CB3DMeshFileLoader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CB3DMeshFileLoader.cpp; sourceTree = "<group>"; };
 		5E34C8E11B7F680200F212E8 /* CB3DMeshFileLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CB3DMeshFileLoader.h; sourceTree = "<group>"; };
-		5E34C8F41B7F680200F212E8 /* CMeshTextureLoader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMeshTextureLoader.cpp; sourceTree = "<group>"; };
-		5E34C8F51B7F680200F212E8 /* CMeshTextureLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMeshTextureLoader.h; sourceTree = "<group>"; };
-		5E34C8F81B7F680200F212E8 /* CMY3DHelper.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMY3DHelper.h; sourceTree = "<group>"; };
 		5E34C8FB1B7F680200F212E8 /* COBJMeshFileLoader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = COBJMeshFileLoader.cpp; sourceTree = "<group>"; };
 		5E34C8FC1B7F680200F212E8 /* COBJMeshFileLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COBJMeshFileLoader.h; sourceTree = "<group>"; };
 		5E34C9071B7F680200F212E8 /* CSkinnedMesh.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSkinnedMesh.cpp; sourceTree = "<group>"; };
 		5E34C9081B7F680200F212E8 /* CSkinnedMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSkinnedMesh.h; sourceTree = "<group>"; };
 		5E34C90D1B7F680200F212E8 /* CXMeshFileLoader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CXMeshFileLoader.cpp; sourceTree = "<group>"; };
 		5E34C90E1B7F680200F212E8 /* CXMeshFileLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CXMeshFileLoader.h; sourceTree = "<group>"; };
-		5E34C90F1B7F680200F212E8 /* dmfsupport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = dmfsupport.h; sourceTree = "<group>"; };
 		5E34C92A1B7F68D600F212E8 /* CAnimatedMeshSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CAnimatedMeshSceneNode.cpp; sourceTree = "<group>"; };
 		5E34C92B1B7F68D600F212E8 /* CAnimatedMeshSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CAnimatedMeshSceneNode.h; sourceTree = "<group>"; };
 		5E34C92C1B7F68D600F212E8 /* CBillboardSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CBillboardSceneNode.cpp; sourceTree = "<group>"; };
@@ -464,16 +389,8 @@
 		5E34C9351B7F68D600F212E8 /* CDummyTransformationSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CDummyTransformationSceneNode.h; sourceTree = "<group>"; };
 		5E34C9361B7F68D600F212E8 /* CEmptySceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CEmptySceneNode.cpp; sourceTree = "<group>"; };
 		5E34C9371B7F68D600F212E8 /* CEmptySceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CEmptySceneNode.h; sourceTree = "<group>"; };
-		5E34C9381B7F68D600F212E8 /* CLightSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CLightSceneNode.cpp; sourceTree = "<group>"; };
-		5E34C9391B7F68D600F212E8 /* CLightSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CLightSceneNode.h; sourceTree = "<group>"; };
 		5E34C93A1B7F68D600F212E8 /* CMeshSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMeshSceneNode.cpp; sourceTree = "<group>"; };
 		5E34C93B1B7F68D600F212E8 /* CMeshSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMeshSceneNode.h; sourceTree = "<group>"; };
-		5E34C9421B7F68D600F212E8 /* CSkyBoxSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CSkyBoxSceneNode.cpp; sourceTree = "<group>"; };
-		5E34C9431B7F68D600F212E8 /* CSkyBoxSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CSkyBoxSceneNode.h; sourceTree = "<group>"; };
-		5E34C94A1B7F68D600F212E8 /* CTextSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CTextSceneNode.cpp; sourceTree = "<group>"; };
-		5E34C94B1B7F68D600F212E8 /* CTextSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CTextSceneNode.h; sourceTree = "<group>"; };
-		5E34C94C1B7F68D600F212E8 /* CVolumeLightSceneNode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CVolumeLightSceneNode.cpp; sourceTree = "<group>"; };
-		5E34C94D1B7F68D600F212E8 /* CVolumeLightSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CVolumeLightSceneNode.h; sourceTree = "<group>"; };
 		5E34C9881B7F6AED00F212E8 /* CImageLoaderJPG.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CImageLoaderJPG.cpp; sourceTree = "<group>"; };
 		5E34C9891B7F6AED00F212E8 /* CImageLoaderJPG.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CImageLoaderJPG.h; sourceTree = "<group>"; };
 		5E34C98C1B7F6AED00F212E8 /* CImageLoaderPNG.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CImageLoaderPNG.cpp; sourceTree = "<group>"; };
@@ -516,7 +433,6 @@
 		84295DE82D69443D00B6C388 /* mz_crypt.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = mz_crypt.c; path = "minizip-ng/mz_crypt.c"; sourceTree = "<group>"; };
 		84295DEE2D6A7D6E00B6C388 /* mz_crypt_apple.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = mz_crypt_apple.c; path = "minizip-ng/mz_crypt_apple.c"; sourceTree = "<group>"; };
 		84662D06281F2A1700E342E7 /* EMeshBufferTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMeshBufferTypes.h; path = ../../include/EMeshBufferTypes.h; sourceTree = "<group>"; };
-		8493BC01249DEBB20092813E /* IOctreeSceneNode.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = IOctreeSceneNode.h; path = ../../include/IOctreeSceneNode.h; sourceTree = "<group>"; };
 		8493BC03249DED3F0092813E /* IMemoryReadFile.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = IMemoryReadFile.h; path = ../../include/IMemoryReadFile.h; sourceTree = "<group>"; };
 		8495BD2B28C0E591009FCF4D /* CIrrDeviceSDL.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CIrrDeviceSDL.h; sourceTree = "<group>"; };
 		8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CIrrDeviceSDL.cpp; sourceTree = "<group>"; };
@@ -647,66 +563,30 @@
 				5E34C6F31B7F4AFB00F212E8 /* EHardwareBufferFlags.h */,
 				5E34C6F61B7F4AFB00F212E8 /* EMeshWriterEnums.h */,
 				5E34C6F81B7F4AFB00F212E8 /* EPrimitiveTypes.h */,
-				5E34C6F91B7F4AFB00F212E8 /* ESceneNodeAnimatorTypes.h */,
 				5E34C6FA1B7F4AFC00F212E8 /* ESceneNodeTypes.h */,
 				5E34C6FC1B7F4AFC00F212E8 /* ETerrainElements.h */,
 				5E34C7001B7F4AFC00F212E8 /* IAnimatedMesh.h */,
-				5E34C7011B7F4AFC00F212E8 /* IAnimatedMeshMD2.h */,
-				5E34C7021B7F4AFC00F212E8 /* IAnimatedMeshMD3.h */,
 				5E34C7031B7F4AFC00F212E8 /* IAnimatedMeshSceneNode.h */,
 				5E34C7061B7F4AFC00F212E8 /* IBillboardSceneNode.h */,
-				5E34C7071B7F4AFC00F212E8 /* IBillboardTextSceneNode.h */,
 				5E34C7081B7F4AFC00F212E8 /* IBoneSceneNode.h */,
 				5E34C7091B7F4AFC00F212E8 /* ICameraSceneNode.h */,
 				5E34C70D1B7F4AFC00F212E8 /* IDummyTransformationSceneNode.h */,
 				5E34C70E1B7F4AFC00F212E8 /* IDynamicMeshBuffer.h */,
-				5E34C7131B7F4AFC00F212E8 /* IGeometryCreator.h */,
 				5E34C7341B7F4AFC00F212E8 /* IIndexBuffer.h */,
-				5E34C7351B7F4AFC00F212E8 /* ILightManager.h */,
-				5E34C7361B7F4AFC00F212E8 /* ILightSceneNode.h */,
 				5E34C73A1B7F4AFC00F212E8 /* IMesh.h */,
 				5E34C73B1B7F4AFC00F212E8 /* IMeshBuffer.h */,
 				5E34C73C1B7F4AFC00F212E8 /* IMeshCache.h */,
 				5E34C73D1B7F4AFC00F212E8 /* IMeshLoader.h */,
 				5E34C73E1B7F4AFC00F212E8 /* IMeshManipulator.h */,
 				5E34C73F1B7F4AFC00F212E8 /* IMeshSceneNode.h */,
-				5E34C7401B7F4AFC00F212E8 /* IMeshTextureLoader.h */,
 				5E34C7411B7F4AFC00F212E8 /* IMeshWriter.h */,
-				5E34C7421B7F4AFC00F212E8 /* IMetaTriangleSelector.h */,
-				8493BC01249DEBB20092813E /* IOctreeSceneNode.h */,
-				5E34C7441B7F4AFC00F212E8 /* IParticleAffector.h */,
-				5E34C7451B7F4AFC00F212E8 /* IParticleAnimatedMeshSceneNodeEmitter.h */,
-				5E34C7461B7F4AFC00F212E8 /* IParticleAttractionAffector.h */,
-				5E34C7471B7F4AFC00F212E8 /* IParticleBoxEmitter.h */,
-				5E34C7481B7F4AFC00F212E8 /* IParticleCylinderEmitter.h */,
-				5E34C7491B7F4AFC00F212E8 /* IParticleEmitter.h */,
-				5E34C74A1B7F4AFC00F212E8 /* IParticleFadeOutAffector.h */,
-				5E34C74B1B7F4AFC00F212E8 /* IParticleGravityAffector.h */,
-				5E34C74C1B7F4AFC00F212E8 /* IParticleMeshEmitter.h */,
-				5E34C74D1B7F4AFC00F212E8 /* IParticleRingEmitter.h */,
-				5E34C74E1B7F4AFC00F212E8 /* IParticleRotationAffector.h */,
-				5E34C74F1B7F4AFC00F212E8 /* IParticleSphereEmitter.h */,
-				5E34C7501B7F4AFC00F212E8 /* IParticleSystemSceneNode.h */,
-				5E34C7521B7F4AFC00F212E8 /* IQ3LevelMesh.h */,
-				5E34C7531B7F4AFC00F212E8 /* IQ3Shader.h */,
-				5E34C7641B7F4AFC00F212E8 /* ISceneCollisionManager.h */,
 				5E34C7651B7F4AFC00F212E8 /* ISceneLoader.h */,
 				5E34C7661B7F4AFC00F212E8 /* ISceneManager.h */,
 				5E34C7671B7F4AFC00F212E8 /* ISceneNode.h */,
-				5E34C7681B7F4AFC00F212E8 /* ISceneNodeAnimator.h */,
-				5E34C7691B7F4AFC00F212E8 /* ISceneNodeAnimatorCameraFPS.h */,
-				5E34C76A1B7F4AFC00F212E8 /* ISceneNodeAnimatorCameraMaya.h */,
-				5E34C76B1B7F4AFC00F212E8 /* ISceneNodeAnimatorCollisionResponse.h */,
-				5E34C76C1B7F4AFC00F212E8 /* ISceneNodeAnimatorFactory.h */,
 				5E34C76D1B7F4AFC00F212E8 /* ISceneNodeFactory.h */,
 				5E34C76E1B7F4AFC00F212E8 /* ISceneUserDataSerializer.h */,
-				5E34C7701B7F4AFC00F212E8 /* IShadowVolumeSceneNode.h */,
 				5E34C7711B7F4AFC00F212E8 /* ISkinnedMesh.h */,
-				5E34C7721B7F4AFC00F212E8 /* ITerrainSceneNode.h */,
-				5E34C7731B7F4AFC00F212E8 /* ITextSceneNode.h */,
-				5E34C7761B7F4AFC00F212E8 /* ITriangleSelector.h */,
 				5E34C7771B7F4AFC00F212E8 /* IVertexBuffer.h */,
-				5E34C77A1B7F4AFC00F212E8 /* IVolumeLightSceneNode.h */,
 				5E34C7891B7F4AFC00F212E8 /* SAnimatedMesh.h */,
 				5E34C78A1B7F4AFC00F212E8 /* SceneParameters.h */,
 				5E34C7921B7F4AFC00F212E8 /* SMesh.h */,
@@ -890,15 +770,12 @@
 				5E34C8A41B7F658300F212E8 /* writers */,
 				5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */,
 				5E34C8B01B7F664100F212E8 /* CDefaultSceneNodeFactory.h */,
-				5E34C8B11B7F664100F212E8 /* CGeometryCreator.cpp */,
-				5E34C8B21B7F664100F212E8 /* CGeometryCreator.h */,
 				5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */,
 				5E34C8B41B7F664100F212E8 /* CMeshCache.h */,
 				5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */,
 				5E34C8B61B7F664100F212E8 /* CMeshManipulator.h */,
 				5E34C8B71B7F664100F212E8 /* CSceneManager.cpp */,
 				5E34C8B81B7F664100F212E8 /* CSceneManager.h */,
-				5E34C8B91B7F664100F212E8 /* Octree.h */,
 			);
 			name = scene;
 			sourceTree = "<group>";
@@ -958,17 +835,6 @@
 		5E34C8A01B7F655A00F212E8 /* collision */ = {
 			isa = PBXGroup;
 			children = (
-				5E34C8CC1B7F66E600F212E8 /* CMetaTriangleSelector.cpp */,
-				5E34C8CD1B7F66E600F212E8 /* CMetaTriangleSelector.h */,
-				5E34C8CE1B7F66E600F212E8 /* COctreeTriangleSelector.cpp */,
-				5E34C8CF1B7F66E600F212E8 /* COctreeTriangleSelector.h */,
-				5E34C8D01B7F66E600F212E8 /* CSceneCollisionManager.cpp */,
-				5E34C8D11B7F66E600F212E8 /* CSceneCollisionManager.h */,
-				5E34C8D31B7F66E600F212E8 /* CTerrainTriangleSelector.h */,
-				5E34C8D41B7F66E600F212E8 /* CTriangleBBSelector.cpp */,
-				5E34C8D51B7F66E600F212E8 /* CTriangleBBSelector.h */,
-				5E34C8D61B7F66E600F212E8 /* CTriangleSelector.cpp */,
-				5E34C8D71B7F66E600F212E8 /* CTriangleSelector.h */,
 			);
 			name = collision;
 			sourceTree = "<group>";
@@ -978,16 +844,12 @@
 			children = (
 				5E34C8E01B7F680200F212E8 /* CB3DMeshFileLoader.cpp */,
 				5E34C8E11B7F680200F212E8 /* CB3DMeshFileLoader.h */,
-				5E34C8F41B7F680200F212E8 /* CMeshTextureLoader.cpp */,
-				5E34C8F51B7F680200F212E8 /* CMeshTextureLoader.h */,
-				5E34C8F81B7F680200F212E8 /* CMY3DHelper.h */,
 				5E34C8FB1B7F680200F212E8 /* COBJMeshFileLoader.cpp */,
 				5E34C8FC1B7F680200F212E8 /* COBJMeshFileLoader.h */,
 				5E34C9071B7F680200F212E8 /* CSkinnedMesh.cpp */,
 				5E34C9081B7F680200F212E8 /* CSkinnedMesh.h */,
 				5E34C90D1B7F680200F212E8 /* CXMeshFileLoader.cpp */,
 				5E34C90E1B7F680200F212E8 /* CXMeshFileLoader.h */,
-				5E34C90F1B7F680200F212E8 /* dmfsupport.h */,
 			);
 			name = loaders;
 			sourceTree = "<group>";
@@ -1014,16 +876,8 @@
 				5E34C9351B7F68D600F212E8 /* CDummyTransformationSceneNode.h */,
 				5E34C9361B7F68D600F212E8 /* CEmptySceneNode.cpp */,
 				5E34C9371B7F68D600F212E8 /* CEmptySceneNode.h */,
-				5E34C9381B7F68D600F212E8 /* CLightSceneNode.cpp */,
-				5E34C9391B7F68D600F212E8 /* CLightSceneNode.h */,
 				5E34C93A1B7F68D600F212E8 /* CMeshSceneNode.cpp */,
 				5E34C93B1B7F68D600F212E8 /* CMeshSceneNode.h */,
-				5E34C9421B7F68D600F212E8 /* CSkyBoxSceneNode.cpp */,
-				5E34C9431B7F68D600F212E8 /* CSkyBoxSceneNode.h */,
-				5E34C94A1B7F68D600F212E8 /* CTextSceneNode.cpp */,
-				5E34C94B1B7F68D600F212E8 /* CTextSceneNode.h */,
-				5E34C94C1B7F68D600F212E8 /* CVolumeLightSceneNode.cpp */,
-				5E34C94D1B7F68D600F212E8 /* CVolumeLightSceneNode.h */,
 			);
 			name = sceneNodes;
 			sourceTree = "<group>";
@@ -1257,14 +1111,8 @@
 				5E34CADD1B7F6EC100F212E8 /* Irrlicht.cpp in Sources */,
 				5E34CADF1B7F6EC100F212E8 /* os.cpp in Sources */,
 				5E34CAE11B7F6EC100F212E8 /* utf8.cpp in Sources */,
-				5E34CAF41B7F6EC100F212E8 /* CMetaTriangleSelector.cpp in Sources */,
-				5E34CAF61B7F6EC100F212E8 /* COctreeTriangleSelector.cpp in Sources */,
-				5E34CAF81B7F6EC100F212E8 /* CSceneCollisionManager.cpp in Sources */,
-				5E34CAFC1B7F6EC100F212E8 /* CTriangleBBSelector.cpp in Sources */,
-				5E34CAFE1B7F6EC100F212E8 /* CTriangleSelector.cpp in Sources */,
 				5E34CB081B7F6EC200F212E8 /* CB3DMeshFileLoader.cpp in Sources */,
 				8495BD2E28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */,
-				5E34CB1C1B7F6EC200F212E8 /* CMeshTextureLoader.cpp in Sources */,
 				5E34CB231B7F6EC200F212E8 /* COBJMeshFileLoader.cpp in Sources */,
 				5E34CB2F1B7F6EC200F212E8 /* CSkinnedMesh.cpp in Sources */,
 				5E34CB351B7F6EC200F212E8 /* CXMeshFileLoader.cpp in Sources */,
@@ -1274,13 +1122,8 @@
 				5E34CB581B7F6EC300F212E8 /* CCameraSceneNode.cpp in Sources */,
 				5E34CB5C1B7F6EC300F212E8 /* CDummyTransformationSceneNode.cpp in Sources */,
 				5E34CB5E1B7F6EC300F212E8 /* CEmptySceneNode.cpp in Sources */,
-				5E34CB601B7F6EC300F212E8 /* CLightSceneNode.cpp in Sources */,
 				5E34CB621B7F6EC300F212E8 /* CMeshSceneNode.cpp in Sources */,
-				5E34CB6A1B7F6EC400F212E8 /* CSkyBoxSceneNode.cpp in Sources */,
-				5E34CB721B7F6EC400F212E8 /* CTextSceneNode.cpp in Sources */,
-				5E34CB741B7F6EC400F212E8 /* CVolumeLightSceneNode.cpp in Sources */,
 				5E34CB841B7F6EC400F212E8 /* CDefaultSceneNodeFactory.cpp in Sources */,
-				5E34CB861B7F6EC400F212E8 /* CGeometryCreator.cpp in Sources */,
 				5E34CB881B7F6EC400F212E8 /* CMeshCache.cpp in Sources */,
 				5E34CB8A1B7F6EC400F212E8 /* CMeshManipulator.cpp in Sources */,
 				5E34CB8C1B7F6EC400F212E8 /* CSceneManager.cpp in Sources */,
@@ -1338,14 +1181,8 @@
 				5E57333E1C18E212003F664E /* Irrlicht.cpp in Sources */,
 				5E5733401C18E212003F664E /* os.cpp in Sources */,
 				5E5733411C18E212003F664E /* utf8.cpp in Sources */,
-				5E57334B1C18E212003F664E /* CMetaTriangleSelector.cpp in Sources */,
-				5E57334C1C18E212003F664E /* COctreeTriangleSelector.cpp in Sources */,
-				5E57334D1C18E212003F664E /* CSceneCollisionManager.cpp in Sources */,
-				5E57334F1C18E212003F664E /* CTriangleBBSelector.cpp in Sources */,
-				5E5733501C18E212003F664E /* CTriangleSelector.cpp in Sources */,
 				5E5733551C18E212003F664E /* CB3DMeshFileLoader.cpp in Sources */,
 				84295DEF2D6A7D6E00B6C388 /* mz_crypt_apple.c in Sources */,
-				5E57335F1C18E212003F664E /* CMeshTextureLoader.cpp in Sources */,
 				5E5733621C18E212003F664E /* COBJMeshFileLoader.cpp in Sources */,
 				5E5733681C18E212003F664E /* CSkinnedMesh.cpp in Sources */,
 				5E57336B1C18E212003F664E /* CXMeshFileLoader.cpp in Sources */,
@@ -1356,13 +1193,8 @@
 				5E57337C1C18E212003F664E /* CCameraSceneNode.cpp in Sources */,
 				5E57337E1C18E212003F664E /* CDummyTransformationSceneNode.cpp in Sources */,
 				5E57337F1C18E212003F664E /* CEmptySceneNode.cpp in Sources */,
-				5E5733801C18E212003F664E /* CLightSceneNode.cpp in Sources */,
 				5E5733811C18E212003F664E /* CMeshSceneNode.cpp in Sources */,
-				5E5733851C18E212003F664E /* CSkyBoxSceneNode.cpp in Sources */,
-				5E5733891C18E212003F664E /* CTextSceneNode.cpp in Sources */,
-				5E57338A1C18E212003F664E /* CVolumeLightSceneNode.cpp in Sources */,
 				5E5733931C18E212003F664E /* CDefaultSceneNodeFactory.cpp in Sources */,
-				5E5733941C18E212003F664E /* CGeometryCreator.cpp in Sources */,
 				5E5733951C18E212003F664E /* CMeshCache.cpp in Sources */,
 				5E5733961C18E212003F664E /* CMeshManipulator.cpp in Sources */,
 				5E5733971C18E212003F664E /* CSceneManager.cpp in Sources */,
