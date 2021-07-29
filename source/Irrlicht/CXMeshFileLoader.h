@@ -39,12 +39,6 @@ public:
 	//! See IReferenceCounted::drop() for more information.
 	virtual IAnimatedMesh* createMesh(io::IReadFile* file) IRR_OVERRIDE;
 
-	struct SXTemplateMaterial
-	{
-		core::stringc Name; // template name from Xfile
-		video::SMaterial Material; // material
-	};
-
 	struct SXMesh
 	{
 		SXMesh() : MaxSkinWeightsPerVertex(0), MaxSkinWeightsPerFace(0), BoneCount(0),AttachedJointID(-1),HasSkinning(false), HasVertexColors(false) {}
@@ -185,8 +179,6 @@ private:
 	core::array<CSkinnedMesh::SJoint*> Frames;
 
 	core::array<SXMesh*> Meshes;
-
-	core::array<SXTemplateMaterial> TemplateMaterials;
 
 	u32 MajorVersion;
 	u32 MinorVersion;
