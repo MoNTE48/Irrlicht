@@ -146,6 +146,9 @@ namespace scene
 		//! Retrieve the given scene loader
 		virtual ISceneLoader* getSceneLoader(u32 index) const IRR_OVERRIDE;
 
+		//! Returns a pointer to the scene collision manager.
+		virtual ISceneCollisionManager* getSceneCollisionManager() IRR_OVERRIDE;
+
 		//! Returns a pointer to the mesh manipulator.
 		virtual IMeshManipulator* getMeshManipulator() IRR_OVERRIDE;
 
@@ -337,6 +340,9 @@ namespace scene
 
 		//! cursor control
 		gui::ICursorControl* CursorControl;
+
+		//! collision manager
+		ISceneCollisionManager* CollisionManager;
 
 		//! render pass lists
 		core::array<ISceneNode*> CameraList;

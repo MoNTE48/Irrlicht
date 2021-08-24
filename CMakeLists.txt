@@ -91,6 +91,7 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/COSOperator.cpp
 	source/Irrlicht/CProfiler.cpp
 	source/Irrlicht/CReadFile.cpp
+	source/Irrlicht/CSceneCollisionManager.cpp
 	source/Irrlicht/CSceneManager.cpp
 	source/Irrlicht/CSkinnedMesh.cpp
 	source/Irrlicht/CWGLManager.cpp

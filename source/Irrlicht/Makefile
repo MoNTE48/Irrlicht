@@ -39,7 +39,7 @@ IRRMESHLOADER = CB3DMeshFileLoader.o COBJMeshFileLoader.o CXMeshFileLoader.o
 IRRMESHOBJ = $(IRRMESHLOADER) \
 	CSkinnedMesh.o CBoneSceneNode.o CMeshSceneNode.o \
 	CAnimatedMeshSceneNode.o
-IRROBJ = CBillboardSceneNode.o CCameraSceneNode.o CDummyTransformationSceneNode.o CEmptySceneNode.o CMeshManipulator.o CSceneManager.o CMeshCache.o CDefaultSceneNodeFactory.o
+IRROBJ = CBillboardSceneNode.o CCameraSceneNode.o CDummyTransformationSceneNode.o CEmptySceneNode.o CMeshManipulator.o CSceneCollisionManager.o CSceneManager.o CMeshCache.o CDefaultSceneNodeFactory.o
 IRRDRVROBJ = CNullDriver.o COpenGLCacheHandler.o COpenGLDriver.o COpenGLNormalMapRenderer.o COpenGLParallaxMapRenderer.o COpenGLShaderMaterialRenderer.o COpenGLSLMaterialRenderer.o COpenGLExtensionHandler.o \
 	COGLES3Driver.o
 IRRIMAGEOBJ = CColorConverter.o CImage.o CImageLoaderJPG.o CImageLoaderPNG.o CImageLoaderTGA.o \

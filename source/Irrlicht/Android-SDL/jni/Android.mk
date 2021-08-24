@@ -84,6 +84,7 @@ LOCAL_SRC_FILES := \
 					COSOperator.cpp \
 					CProfiler.cpp \
 					CReadFile.cpp \
+					CSceneCollisionManager.cpp \
 					CSceneManager.cpp \
 					CSkinnedMesh.cpp \
 					CVulkanDriver.cpp \
