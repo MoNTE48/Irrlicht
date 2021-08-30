@@ -286,9 +286,6 @@
 		5E34C7911B7F4AFC00F212E8 /* SMaterialLayer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMaterialLayer.h; path = ../../include/SMaterialLayer.h; sourceTree = "<group>"; };
 		5E34C7921B7F4AFC00F212E8 /* SMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMesh.h; path = ../../include/SMesh.h; sourceTree = "<group>"; };
 		5E34C7931B7F4AFC00F212E8 /* SMeshBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMeshBuffer.h; path = ../../include/SMeshBuffer.h; sourceTree = "<group>"; };
-		5E34C7941B7F4AFC00F212E8 /* SMeshBufferLightMap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMeshBufferLightMap.h; path = ../../include/SMeshBufferLightMap.h; sourceTree = "<group>"; };
-		5E34C7951B7F4AFC00F212E8 /* SMeshBufferTangents.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMeshBufferTangents.h; path = ../../include/SMeshBufferTangents.h; sourceTree = "<group>"; };
-		5E34C7961B7F4AFC00F212E8 /* SParticle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SParticle.h; path = ../../include/SParticle.h; sourceTree = "<group>"; };
 		5E34C7971B7F4AFC00F212E8 /* SSharedMeshBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SSharedMeshBuffer.h; path = ../../include/SSharedMeshBuffer.h; sourceTree = "<group>"; };
 		5E34C7981B7F4AFC00F212E8 /* SSkinMeshBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SSkinMeshBuffer.h; path = ../../include/SSkinMeshBuffer.h; sourceTree = "<group>"; };
 		5E34C7991B7F4AFC00F212E8 /* SVertexIndex.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SVertexIndex.h; path = ../../include/SVertexIndex.h; sourceTree = "<group>"; };
@@ -599,10 +596,7 @@
 				5E34C78A1B7F4AFC00F212E8 /* SceneParameters.h */,
 				5E34C7921B7F4AFC00F212E8 /* SMesh.h */,
 				5E34C7931B7F4AFC00F212E8 /* SMeshBuffer.h */,
-				5E34C7941B7F4AFC00F212E8 /* SMeshBufferLightMap.h */,
-				5E34C7951B7F4AFC00F212E8 /* SMeshBufferTangents.h */,
 				84A219A4249F823800E189FC /* SOverrideMaterial.h */,
-				5E34C7961B7F4AFC00F212E8 /* SParticle.h */,
 				5E34C7971B7F4AFC00F212E8 /* SSharedMeshBuffer.h */,
 				5E34C7981B7F4AFC00F212E8 /* SSkinMeshBuffer.h */,
 				5E34C79A1B7F4AFC00F212E8 /* SVertexManipulator.h */,

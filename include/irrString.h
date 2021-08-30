@@ -34,29 +34,11 @@ outside the string class for explicit use.
 template <typename T, typename TAlloc = irrAllocator<T> >
 class string;
 static size_t multibyteToWString(string<wchar_t>& destination, const char* source, u32 sourceSize);
-inline s32 isdigit(s32 c);
-
-enum eLocaleID
-{
-	IRR_LOCALE_ANSI = 0,
-	IRR_LOCALE_GERMAN = 1
-};
-
-static eLocaleID locale_current = IRR_LOCALE_ANSI;
-static inline void locale_set ( eLocaleID id )
-{
-	locale_current = id;
-}
+inline bool isdigit(s32 c);
 
 //! Returns a character converted to lower case
 static inline u32 locale_lower ( u32 x )
 {
-	switch ( locale_current )
-	{
-		case IRR_LOCALE_GERMAN:
-		case IRR_LOCALE_ANSI:
-			break;
-	}
 	// ansi
 	return x >= 'A' && x <= 'Z' ? x + 0x20 : x;
 }
@@ -64,13 +46,6 @@ static inline u32 locale_lower ( u32 x )
 //! Returns a character converted to upper case
 static inline u32 locale_upper ( u32 x )
 {
-	switch ( locale_current )
-	{
-		case IRR_LOCALE_GERMAN:
-		case IRR_LOCALE_ANSI:
-			break;
-	}
-
 	// ansi
 	return x >= 'a' && x <= 'z' ? x + ( 'A' - 'a' ) : x;
 }
