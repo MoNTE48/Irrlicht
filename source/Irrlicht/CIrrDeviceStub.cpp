@@ -298,11 +298,6 @@ namespace
 			return os::Randomizer::rand();
 		}
 
-		virtual f32 frand() const IRR_OVERRIDE
-		{
-			return os::Randomizer::frand();
-		}
-
 		virtual s32 randMax() const IRR_OVERRIDE
 		{
 			return os::Randomizer::randMax();

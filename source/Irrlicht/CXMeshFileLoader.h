@@ -170,9 +170,6 @@ private:
 	//! No count read from the file can be larger
 	size_t bytesLeft() const { return End - P; }
 
-	ISceneManager* SceneManager;
-	io::IFileSystem* FileSystem;
-
 	CSkinnedMesh* AnimatedMesh;
 
 	c8* Buffer;
