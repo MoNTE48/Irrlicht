@@ -593,7 +593,7 @@ void COGLES3Renderer2D::setTextureUsage(bool texture, s32 alphaSource)
 		Feature.MaxTextureUnits = core::min_(Feature.MaxTextureUnits,
 			static_cast<u8>(MATERIAL_MAX_TEXTURES));
 		Feature.MaxTextureUnits = core::min_(Feature.MaxTextureUnits,
-			static_cast<u8>(MATERIAL_MAX_TEXTURES_USED));
+			static_cast<u8>(MATERIAL_MAX_TEXTURES));
 		Feature.ColorAttachment = 1;
 
 #if defined(__ANDROID__) && defined(_IRR_COMPILE_WITH_SDL_DEVICE_)
