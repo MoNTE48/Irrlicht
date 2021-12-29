@@ -84,8 +84,6 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/COpenGLCacheHandler.cpp
 	source/Irrlicht/COpenGLDriver.cpp
 	source/Irrlicht/COpenGLExtensionHandler.cpp
-	source/Irrlicht/COpenGLNormalMapRenderer.cpp
-	source/Irrlicht/COpenGLParallaxMapRenderer.cpp
 	source/Irrlicht/COpenGLShaderMaterialRenderer.cpp
 	source/Irrlicht/COpenGLSLMaterialRenderer.cpp
 	source/Irrlicht/COSOperator.cpp

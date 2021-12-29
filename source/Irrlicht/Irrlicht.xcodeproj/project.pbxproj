@@ -125,8 +125,6 @@
 		6A1BF596306ABFA500D17930 /* COpenGLCacheHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF595306ABFA500D17930 /* COpenGLCacheHandler.cpp */; };
 		6A1BF598306ABFA500D17930 /* COpenGLDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF597306ABFA500D17930 /* COpenGLDriver.cpp */; };
 		6A1BF59A306ABFA500D17930 /* COpenGLExtensionHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF599306ABFA500D17930 /* COpenGLExtensionHandler.cpp */; };
-		6A1BF59C306ABFA500D17930 /* COpenGLNormalMapRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF59B306ABFA500D17930 /* COpenGLNormalMapRenderer.cpp */; };
-		6A1BF59E306ABFA500D17930 /* COpenGLParallaxMapRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF59D306ABFA500D17930 /* COpenGLParallaxMapRenderer.cpp */; };
 		6A1BF5A0306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF59F306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp */; };
 		6A1BF5A2306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF5A1306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp */; };
 		6A1BF5A4306ABFA500D17930 /* CMetalDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF5A3306ABFA500D17930 /* CMetalDriver.cpp */; };
@@ -173,7 +171,6 @@
 		5E34C6F81B7F4AFB00F212E8 /* EPrimitiveTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EPrimitiveTypes.h; path = ../../include/EPrimitiveTypes.h; sourceTree = "<group>"; };
 		5E34C6FA1B7F4AFC00F212E8 /* ESceneNodeTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ESceneNodeTypes.h; path = ../../include/ESceneNodeTypes.h; sourceTree = "<group>"; };
 		5E34C6FB1B7F4AFC00F212E8 /* EShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EShaderTypes.h; path = ../../include/EShaderTypes.h; sourceTree = "<group>"; };
-		5E34C6FC1B7F4AFC00F212E8 /* ETerrainElements.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ETerrainElements.h; path = ../../include/ETerrainElements.h; sourceTree = "<group>"; };
 		5E34C6FE1B7F4AFC00F212E8 /* fast_atof.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = fast_atof.h; path = ../../include/fast_atof.h; sourceTree = "<group>"; };
 		5E34C6FF1B7F4AFC00F212E8 /* heapsort.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = heapsort.h; path = ../../include/heapsort.h; sourceTree = "<group>"; };
 		5E34C7001B7F4AFC00F212E8 /* IAnimatedMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMesh.h; path = ../../include/IAnimatedMesh.h; sourceTree = "<group>"; };
@@ -280,13 +277,11 @@
 		5E34C78B1B7F4AFC00F212E8 /* SColor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SColor.h; path = ../../include/SColor.h; sourceTree = "<group>"; };
 		5E34C78C1B7F4AFC00F212E8 /* SExposedVideoData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SExposedVideoData.h; path = ../../include/SExposedVideoData.h; sourceTree = "<group>"; };
 		5E34C78D1B7F4AFC00F212E8 /* SIrrCreationParameters.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SIrrCreationParameters.h; path = ../../include/SIrrCreationParameters.h; sourceTree = "<group>"; };
-		5E34C78E1B7F4AFC00F212E8 /* SKeyMap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SKeyMap.h; path = ../../include/SKeyMap.h; sourceTree = "<group>"; };
 		5E34C78F1B7F4AFC00F212E8 /* SLight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SLight.h; path = ../../include/SLight.h; sourceTree = "<group>"; };
 		5E34C7901B7F4AFC00F212E8 /* SMaterial.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMaterial.h; path = ../../include/SMaterial.h; sourceTree = "<group>"; };
 		5E34C7911B7F4AFC00F212E8 /* SMaterialLayer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMaterialLayer.h; path = ../../include/SMaterialLayer.h; sourceTree = "<group>"; };
 		5E34C7921B7F4AFC00F212E8 /* SMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMesh.h; path = ../../include/SMesh.h; sourceTree = "<group>"; };
 		5E34C7931B7F4AFC00F212E8 /* SMeshBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMeshBuffer.h; path = ../../include/SMeshBuffer.h; sourceTree = "<group>"; };
-		5E34C7971B7F4AFC00F212E8 /* SSharedMeshBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SSharedMeshBuffer.h; path = ../../include/SSharedMeshBuffer.h; sourceTree = "<group>"; };
 		5E34C7981B7F4AFC00F212E8 /* SSkinMeshBuffer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SSkinMeshBuffer.h; path = ../../include/SSkinMeshBuffer.h; sourceTree = "<group>"; };
 		5E34C7991B7F4AFC00F212E8 /* SVertexIndex.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SVertexIndex.h; path = ../../include/SVertexIndex.h; sourceTree = "<group>"; };
 		5E34C79A1B7F4AFC00F212E8 /* SVertexManipulator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SVertexManipulator.h; path = ../../include/SVertexManipulator.h; sourceTree = "<group>"; };
@@ -426,8 +421,6 @@
 		6A1BF595306ABFA500D17930 /* COpenGLCacheHandler.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLCacheHandler.cpp; sourceTree = "<group>"; };
 		6A1BF597306ABFA500D17930 /* COpenGLDriver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLDriver.cpp; sourceTree = "<group>"; };
 		6A1BF599306ABFA500D17930 /* COpenGLExtensionHandler.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLExtensionHandler.cpp; sourceTree = "<group>"; };
-		6A1BF59B306ABFA500D17930 /* COpenGLNormalMapRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLNormalMapRenderer.cpp; sourceTree = "<group>"; };
-		6A1BF59D306ABFA500D17930 /* COpenGLParallaxMapRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLParallaxMapRenderer.cpp; sourceTree = "<group>"; };
 		6A1BF59F306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLSLMaterialRenderer.cpp; sourceTree = "<group>"; };
 		6A1BF5A1306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COpenGLShaderMaterialRenderer.cpp; sourceTree = "<group>"; };
 		6A1BF5A3306ABFA500D17930 /* CMetalDriver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CMetalDriver.cpp; sourceTree = "<group>"; };
@@ -510,7 +503,6 @@
 				5E34C77E1B7F4AFC00F212E8 /* Keycodes.h */,
 				5E34C77F1B7F4AFC00F212E8 /* leakHunter.h */,
 				5E34C78D1B7F4AFC00F212E8 /* SIrrCreationParameters.h */,
-				5E34C78E1B7F4AFC00F212E8 /* SKeyMap.h */,
 			);
 			name = include;
 			sourceTree = "<group>";
@@ -568,7 +560,6 @@
 				5E34C6F61B7F4AFB00F212E8 /* EMeshWriterEnums.h */,
 				5E34C6F81B7F4AFB00F212E8 /* EPrimitiveTypes.h */,
 				5E34C6FA1B7F4AFC00F212E8 /* ESceneNodeTypes.h */,
-				5E34C6FC1B7F4AFC00F212E8 /* ETerrainElements.h */,
 				5E34C7001B7F4AFC00F212E8 /* IAnimatedMesh.h */,
 				5E34C7031B7F4AFC00F212E8 /* IAnimatedMeshSceneNode.h */,
 				5E34C7061B7F4AFC00F212E8 /* IBillboardSceneNode.h */,
@@ -597,7 +588,6 @@
 				5E34C7921B7F4AFC00F212E8 /* SMesh.h */,
 				5E34C7931B7F4AFC00F212E8 /* SMeshBuffer.h */,
 				84A219A4249F823800E189FC /* SOverrideMaterial.h */,
-				5E34C7971B7F4AFC00F212E8 /* SSharedMeshBuffer.h */,
 				5E34C7981B7F4AFC00F212E8 /* SSkinMeshBuffer.h */,
 				5E34C79A1B7F4AFC00F212E8 /* SVertexManipulator.h */,
 				5E34C79B1B7F4AFC00F212E8 /* SViewFrustum.h */,
@@ -962,8 +952,6 @@
 				5E7908901C10EE6700DFE7FE /* COpenGLCoreTexture.h */,
 				6A1BF597306ABFA500D17930 /* COpenGLDriver.cpp */,
 				6A1BF599306ABFA500D17930 /* COpenGLExtensionHandler.cpp */,
-				6A1BF59B306ABFA500D17930 /* COpenGLNormalMapRenderer.cpp */,
-				6A1BF59D306ABFA500D17930 /* COpenGLParallaxMapRenderer.cpp */,
 				6A1BF5A1306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp */,
 				6A1BF59F306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp */,
 			);
@@ -1075,8 +1063,6 @@
 				6A1BF596306ABFA500D17930 /* COpenGLCacheHandler.cpp in Sources */,
 				6A1BF598306ABFA500D17930 /* COpenGLDriver.cpp in Sources */,
 				6A1BF59A306ABFA500D17930 /* COpenGLExtensionHandler.cpp in Sources */,
-				6A1BF59C306ABFA500D17930 /* COpenGLNormalMapRenderer.cpp in Sources */,
-				6A1BF59E306ABFA500D17930 /* COpenGLParallaxMapRenderer.cpp in Sources */,
 				6A1BF5A0306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp in Sources */,
 				6A1BF5A2306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp in Sources */,
 				6A1BF5A7306ABFA500D17930 /* CVulkanDriver.cpp in Sources */,

@@ -344,10 +344,6 @@ IAnimatedMesh* COBJMeshFileLoader::createMesh(io::IReadFile* file)
 			Materials[m]->Meshbuffer->recalculateBoundingBox();
 			if (Materials[m]->RecalculateNormals)
 				SceneManager->getMeshManipulator()->recalculateNormals(Materials[m]->Meshbuffer);
-			if (Materials[m]->Meshbuffer->Material.MaterialType == video::EMT_PARALLAX_MAP_SOLID)
-			{
-				Materials[m]->Meshbuffer->getVertexBuffer().setType(video::EVT_TANGENTS);
-			}
 			mesh->addMeshBuffer( Materials[m]->Meshbuffer );
 		}
 	}
