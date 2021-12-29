@@ -95,12 +95,6 @@ namespace gui
 			return OldValue;
 		}
 
-		//! Writes attributes of the element.
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options) const IRR_OVERRIDE;
-
-		//! Reads attributes of the element
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options) IRR_OVERRIDE;
-
 	protected:
 		void verifyValueRange(f32 val);
 		void refreshSprites();

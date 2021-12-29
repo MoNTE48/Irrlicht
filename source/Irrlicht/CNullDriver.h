@@ -658,13 +658,6 @@ namespace video
 		//! Swap the material renderers used for certain id's
 		virtual void swapMaterialRenderers(u32 idx1, u32 idx2, bool swapNames) IRR_OVERRIDE;
 
-		//! Creates material attributes list from a material, usable for serialization and more.
-		virtual io::IAttributes* createAttributesFromMaterial(const video::SMaterial& material,
-			io::SAttributeReadWriteOptions* options=0) IRR_OVERRIDE;
-
-		//! Fills an SMaterial structure from attributes.
-		virtual void fillMaterialStructureFromAttributes(video::SMaterial& outMaterial, io::IAttributes* attributes) IRR_OVERRIDE;
-
 		//! looks if the image is already loaded
 		virtual video::ITexture* findTexture(const io::path& filename) IRR_OVERRIDE;
 

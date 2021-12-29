@@ -48,12 +48,6 @@ namespace gui
 
 		virtual video::SColor getTextColor() const IRR_OVERRIDE;
 
-		//! Writes attributes of the element.
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options) const IRR_OVERRIDE;
-
-		//! Reads attributes of the element
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options) IRR_OVERRIDE;
-
 	private:
 
 		video::SColor BackColor;
@@ -126,13 +120,8 @@ namespace gui
 		//! Removes a child.
 		virtual void removeChild(IGUIElement* child) IRR_OVERRIDE;
 
-		//! Writes attributes of the element.
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options) const IRR_OVERRIDE;
 		//! Set the height of the tabs
 		virtual void setTabHeight( s32 height ) IRR_OVERRIDE;
-
-		//! Reads attributes of the element
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options) IRR_OVERRIDE;
 
 		//! Get the height of the tabs
 		virtual s32 getTabHeight() const IRR_OVERRIDE;

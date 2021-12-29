@@ -94,12 +94,6 @@ namespace gui
 		//! updates the rectangle
 		virtual void updateAbsolutePosition() IRR_OVERRIDE;
 
-		//! Writes attributes of the element.
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options) const IRR_OVERRIDE;
-
-		//! Reads attributes of the element
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options) IRR_OVERRIDE;
-
 	private:
 
 		void refreshControls();

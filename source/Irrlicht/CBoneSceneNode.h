@@ -43,12 +43,6 @@ namespace scene
 
 		virtual void updateAbsolutePositionOfAllChildren() IRR_OVERRIDE;
 
-		//! Writes attributes of the scene node.
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options=0) const IRR_OVERRIDE;
-
-		//! Reads attributes of the scene node.
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options=0) IRR_OVERRIDE;
-
 		//! How the relative transformation of the bone is used
 		virtual void setSkinningSpace(E_BONE_SKINNING_SPACE space) IRR_OVERRIDE
 		{

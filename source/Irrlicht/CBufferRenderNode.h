@@ -165,8 +165,6 @@ public:
 	virtual void setPosition(const core::vector3df& newpos) IRR_OVERRIDE {}
 	virtual void setParent(ISceneNode* newParent) IRR_OVERRIDE {}
 	virtual void updateAbsolutePosition() IRR_OVERRIDE {}
-	virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options=0) const IRR_OVERRIDE {}
-	virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options=0) IRR_OVERRIDE	{}
 
 private:
 	irr::scene::IMeshSceneNode& MeshNodeParent;

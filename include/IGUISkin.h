@@ -5,7 +5,7 @@
 #ifndef IRR_I_GUI_SKIN_H_INCLUDED
 #define IRR_I_GUI_SKIN_H_INCLUDED
 
-#include "IAttributeExchangingObject.h"
+#include "IReferenceCounted.h"
 #include "EGUIAlignment.h"
 #include "SColor.h"
 #include "rect.h"
@@ -380,7 +380,7 @@ namespace gui
 	};
 
 	//! A skin modifies the look of the GUI elements.
-	class IGUISkin : public virtual io::IAttributeExchangingObject
+	class IGUISkin : virtual public IReferenceCounted
 	{
 	public:
 

@@ -317,42 +317,6 @@ void CCameraSceneNode::recalculateViewArea()
 }
 
 
-//! Writes attributes of the scene node.
-void CCameraSceneNode::serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options) const
-{
-	ICameraSceneNode::serializeAttributes(out, options);
-
-	out->addVector3d("Target", Target);
-	out->addVector3d("UpVector", UpVector);
-	out->addFloat("Fovy", Fovy);
-	out->addFloat("Aspect", Aspect);
-	out->addFloat("ZNear", ZNear);
-	out->addFloat("ZFar", ZFar);
-	out->addVector2d("LensShift", LensShift);
-	out->addBool("Binding", TargetAndRotationAreBound);
-	out->addBool("ReceiveInput", InputReceiverEnabled);
-}
-
-//! Reads attributes of the scene node.
-void CCameraSceneNode::deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options)
-{
-	ICameraSceneNode::deserializeAttributes(in, options);
-
-	Target = in->getAttributeAsVector3d("Target", Target);
-	UpVector = in->getAttributeAsVector3d("UpVector", UpVector);
-	Fovy = in->getAttributeAsFloat("Fovy", Fovy);
-	Aspect = in->getAttributeAsFloat("Aspect", Aspect);
-	ZNear = in->getAttributeAsFloat("ZNear", ZNear);
-	ZFar = in->getAttributeAsFloat("ZFar", ZFar);
-	LensShift = in->getAttributeAsVector2d("LensShift", LensShift);
-	TargetAndRotationAreBound = in->getAttributeAsBool("Binding", TargetAndRotationAreBound);
-	InputReceiverEnabled = in->getAttributeAsBool("ReceiveInput", InputReceiverEnabled);
-
-	recalculateProjectionMatrix();
-	recalculateViewArea();
-}
-
-
 //! Set the binding between the camera's rotation adn target.
 void CCameraSceneNode::bindTargetAndRotation(bool bound)
 {

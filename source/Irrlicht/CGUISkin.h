@@ -216,12 +216,6 @@ namespace gui
 		//! get the type of this skin
 		virtual EGUI_SKIN_TYPE getType() const IRR_OVERRIDE;
 
-		//! Writes attributes of the skin
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options=0) const IRR_OVERRIDE;
-
-		//! Reads attributes of the skin
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options=0) IRR_OVERRIDE;
-
 	private:
 
 		video::SColor Colors[EGDC_COUNT];

@@ -45,12 +45,6 @@ namespace gui
 		//! Returns if the fade in or out process is done.
 		virtual bool isReady() const IRR_OVERRIDE;
 
-		//! Writes attributes of the element.
-		virtual void serializeAttributes(io::IAttributes* out, io::SAttributeReadWriteOptions* options) const IRR_OVERRIDE;
-
-		//! Reads attributes of the element
-		virtual void deserializeAttributes(io::IAttributes* in, io::SAttributeReadWriteOptions* options) IRR_OVERRIDE;
-
 	private:
 
 		enum EFadeAction
