@@ -5,12 +5,12 @@
 #ifndef IRR_C_OBJ_MESH_FILE_LOADER_H_INCLUDED
 #define IRR_C_OBJ_MESH_FILE_LOADER_H_INCLUDED
 
+#include <map>
 #include "IMeshLoader.h"
 #include "IFileSystem.h"
 #include "ISceneManager.h"
 #include "irrString.h"
 #include "CDynamicMeshBuffer.h"
-#include "irrMap.h"
 
 namespace irr
 {
@@ -63,7 +63,7 @@ private:
 			Meshbuffer->Material = o.Meshbuffer->Material;
 		}
 
-		core::map<video::S3DVertex, int> VertMap;
+		std::map<video::S3DVertex, int> VertMap;
 		irr::video::E_INDEX_TYPE IndexType;
 		scene::CDynamicMeshBuffer *Meshbuffer;
 		core::stringc Name;

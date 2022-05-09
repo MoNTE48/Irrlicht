@@ -663,7 +663,6 @@
     <ClInclude Include="..\..\include\dimension2d.h" />
     <ClInclude Include="..\..\include\irrAllocator.h" />
     <ClInclude Include="..\..\include\irrArray.h" />
-    <ClInclude Include="..\..\include\irrMap.h" />
     <ClInclude Include="..\..\include\irrMath.h" />
     <ClInclude Include="..\..\include\irrString.h" />
     <ClInclude Include="..\..\include\line2d.h" />
