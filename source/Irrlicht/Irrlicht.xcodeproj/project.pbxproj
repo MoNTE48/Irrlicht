@@ -172,7 +172,6 @@
 		5E34C6FA1B7F4AFC00F212E8 /* ESceneNodeTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ESceneNodeTypes.h; path = ../../include/ESceneNodeTypes.h; sourceTree = "<group>"; };
 		5E34C6FB1B7F4AFC00F212E8 /* EShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EShaderTypes.h; path = ../../include/EShaderTypes.h; sourceTree = "<group>"; };
 		5E34C6FE1B7F4AFC00F212E8 /* fast_atof.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = fast_atof.h; path = ../../include/fast_atof.h; sourceTree = "<group>"; };
-		5E34C6FF1B7F4AFC00F212E8 /* heapsort.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = heapsort.h; path = ../../include/heapsort.h; sourceTree = "<group>"; };
 		5E34C7001B7F4AFC00F212E8 /* IAnimatedMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMesh.h; path = ../../include/IAnimatedMesh.h; sourceTree = "<group>"; };
 		5E34C7031B7F4AFC00F212E8 /* IAnimatedMeshSceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAnimatedMeshSceneNode.h; path = ../../include/IAnimatedMeshSceneNode.h; sourceTree = "<group>"; };
 		5E34C7041B7F4AFC00F212E8 /* IAttributeExchangingObject.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IAttributeExchangingObject.h; path = ../../include/IAttributeExchangingObject.h; sourceTree = "<group>"; };
@@ -526,7 +525,6 @@
 				5E34C6E61B7F4AFB00F212E8 /* coreutil.h */,
 				5E34C6E81B7F4AFB00F212E8 /* dimension2d.h */,
 				5E34C6FE1B7F4AFC00F212E8 /* fast_atof.h */,
-				5E34C6FF1B7F4AFC00F212E8 /* heapsort.h */,
 				5E34C7571B7F4AFC00F212E8 /* irrAllocator.h */,
 				5E34C7581B7F4AFC00F212E8 /* irrArray.h */,
 				5E34C75C1B7F4AFC00F212E8 /* irrList.h */,

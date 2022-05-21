@@ -513,6 +513,9 @@ namespace video
 		//! number of them will be used at once.
 		struct RequestedLight
 		{
+			RequestedLight()
+				: HardwareLightIndex(-1), DesireToBeOn(true) { }
+
 			RequestedLight(SLight const & lightData)
 				: LightData(lightData), HardwareLightIndex(-1), DesireToBeOn(true) { }
 

@@ -661,7 +661,6 @@
     <ClInclude Include="..\..\include\aabbox3d.h" />
     <ClInclude Include="..\..\include\coreutil.h" />
     <ClInclude Include="..\..\include\dimension2d.h" />
-    <ClInclude Include="..\..\include\heapsort.h" />
     <ClInclude Include="..\..\include\irrAllocator.h" />
     <ClInclude Include="..\..\include\irrArray.h" />
     <ClInclude Include="..\..\include\irrList.h" />

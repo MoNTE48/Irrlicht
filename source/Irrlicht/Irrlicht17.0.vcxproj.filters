@@ -210,9 +210,6 @@
     <ClInclude Include="..\..\include\dimension2d.h">
       <Filter>include\core</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\heapsort.h">
-      <Filter>include\core</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\irrAllocator.h">
       <Filter>include\core</Filter>
     </ClInclude>
