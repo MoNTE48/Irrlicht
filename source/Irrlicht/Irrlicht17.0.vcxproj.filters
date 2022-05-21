@@ -216,9 +216,6 @@
     <ClInclude Include="..\..\include\irrArray.h">
       <Filter>include\core</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\irrList.h">
-      <Filter>include\core</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\irrMap.h">
       <Filter>include\core</Filter>
     </ClInclude>

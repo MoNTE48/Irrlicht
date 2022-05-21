@@ -8,7 +8,6 @@
 #ifdef _IRR_COMPILE_WITH_DESKTOP_GUI_ELEMENTS_
 
 #include "IGUITreeView.h"
-#include "irrList.h"
 
 
 namespace irr
@@ -99,7 +98,7 @@ namespace gui
 
 		//! returns the child item count
 		virtual u32 getChildCount() const IRR_OVERRIDE
-		{ return Children.getSize(); }
+		{ return Children.size(); }
 
 		//! removes all children (recursive) from this node
 		virtual void clearChildren() IRR_OVERRIDE;
@@ -236,7 +235,7 @@ namespace gui
 		u32 countVisibleChildrenRecursive() const;
 
 		// Faster iterating. Last element on stack is current iterator. When stack is empty the end is reached
-		static bool getNextIterator(irr::core::array< irr::core::list<CGUITreeViewNode*>::Iterator >& iteratorStack, bool onlyVisible);
+		static bool getNextIterator(irr::core::array< std::list<CGUITreeViewNode*>::iterator >& iteratorStack, bool onlyVisible);
 
 
 	private:
@@ -248,9 +247,12 @@ namespace gui
 		s32	ImageIndex;
 		s32	SelectedImageIndex;
 		void*				Data;
-		IReferenceCounted*	Data2;
-		bool Expanded;
-		core::list<CGUITreeViewNode*> Children;
+		IReferenceCounted*		Data2;
+		bool				Expanded;
+		std::list<CGUITreeViewNode*>	Children;
+		// Position of this node in Parent->Children.
+		// Only valid when Parent != NULL
+		std::list<CGUITreeViewNode*>::iterator ParentPos;
 	};
 
 
@@ -378,7 +380,7 @@ namespace gui
 		IGUIImageList*		ImageList;
 		IGUITreeViewNode*	LastEventNode;
 		irr::SEvent         LastSelectTriggerEvent;
-		irr::core::array< irr::core::list<CGUITreeViewNode*>::Iterator > NodeIteratorStack;	// member instead of local to avoid memory allocations each frame
+		irr::core::array< std::list<CGUITreeViewNode*>::iterator > NodeIteratorStack;	// member instead of local to avoid memory allocations each frame
 		bool			LinesVisible;
 		bool			Selecting;
 		bool			Clip;

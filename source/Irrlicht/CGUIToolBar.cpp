@@ -46,11 +46,8 @@ CGUIToolBar::CGUIToolBar(IGUIEnvironment* environment, IGUIElement* parent, s32 
 		parentwidth = rectParent.getWidth();
 		s32 parentheight = rectParent.getHeight();
 
-		const core::list<IGUIElement*>& children = parent->getChildren();
-		core::list<IGUIElement*>::ConstIterator it = children.begin();
-		for (; it != children.end(); ++it)
+		for (const auto& e : parent->getChildren())
 		{
-			const IGUIElement* e = *it;
 			if ( e == this )	// element already added at this point (in IGUIElement constructor)
 				continue;
 			if (	e->hasType(EGUIET_CONTEXT_MENU) 

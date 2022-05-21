@@ -240,7 +240,6 @@
 		5E34C7591B7F4AFC00F212E8 /* IrrCompileConfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IrrCompileConfig.h; path = ../../include/IrrCompileConfig.h; sourceTree = "<group>"; };
 		5E34C75A1B7F4AFC00F212E8 /* irrlicht.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrlicht.h; path = ../../include/irrlicht.h; sourceTree = "<group>"; };
 		5E34C75B1B7F4AFC00F212E8 /* IrrlichtDevice.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IrrlichtDevice.h; path = ../../include/IrrlichtDevice.h; sourceTree = "<group>"; };
-		5E34C75C1B7F4AFC00F212E8 /* irrList.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrList.h; path = ../../include/irrList.h; sourceTree = "<group>"; };
 		5E34C75D1B7F4AFC00F212E8 /* irrMap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrMap.h; path = ../../include/irrMap.h; sourceTree = "<group>"; };
 		5E34C75E1B7F4AFC00F212E8 /* irrMath.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrMath.h; path = ../../include/irrMath.h; sourceTree = "<group>"; };
 		5E34C75F1B7F4AFC00F212E8 /* irrpack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrpack.h; path = ../../include/irrpack.h; sourceTree = "<group>"; };
@@ -527,7 +526,6 @@
 				5E34C6FE1B7F4AFC00F212E8 /* fast_atof.h */,
 				5E34C7571B7F4AFC00F212E8 /* irrAllocator.h */,
 				5E34C7581B7F4AFC00F212E8 /* irrArray.h */,
-				5E34C75C1B7F4AFC00F212E8 /* irrList.h */,
 				5E34C75D1B7F4AFC00F212E8 /* irrMap.h */,
 				5E34C75E1B7F4AFC00F212E8 /* irrMath.h */,
 				5E34C7601B7F4AFC00F212E8 /* irrString.h */,

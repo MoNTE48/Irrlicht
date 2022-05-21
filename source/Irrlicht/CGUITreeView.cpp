@@ -63,10 +63,11 @@ void CGUITreeViewNode::setIcon( const wchar_t* icon )
 
 void CGUITreeViewNode::clearChildren()
 {
-	for(core::list<CGUITreeViewNode*>::Iterator it = Children.begin(); it != Children.end(); it++ )
+	for (auto child : Children)
 	{
-		( *it )->setSelected(false);
-		( *it )->drop();
+		child->setSelected(false);
+		child->Parent = nullptr;
+		child->drop();
 	}
 	Children.clear();
 }
@@ -79,9 +80,8 @@ IGUITreeViewNode* CGUITreeViewNode::addChildBack(
 	void*					data /*= 0*/,
 	IReferenceCounted*			data2 /*= 0*/ )
 {
-	CGUITreeViewNode*	newChild = new CGUITreeViewNode( Owner, this );
-
-	Children.push_back( newChild );
+	auto newChild = new CGUITreeViewNode( Owner, this );
+	newChild->ParentPos = Children.insert(Children.end(), newChild);
 	newChild->Text = text;
 	newChild->Icon = icon;
 	newChild->ImageIndex = imageIndex;
@@ -103,9 +103,8 @@ IGUITreeViewNode* CGUITreeViewNode::addChildFront(
 	void*					data /*= 0*/,
 	IReferenceCounted*			data2 /*= 0*/ )
 {
-	CGUITreeViewNode*	newChild = new CGUITreeViewNode( Owner, this );
-
-	Children.push_front( newChild );
+	auto newChild = new CGUITreeViewNode( Owner, this );
+	newChild->ParentPos = Children.insert(Children.begin(), newChild);
 	newChild->Text = text;
 	newChild->Icon = icon;
 	newChild->ImageIndex = imageIndex;
@@ -120,7 +119,7 @@ IGUITreeViewNode* CGUITreeViewNode::addChildFront(
 }
 
 IGUITreeViewNode* CGUITreeViewNode::insertChildAfter(
-	IGUITreeViewNode*	other,
+	IGUITreeViewNode*	iother,
 	const wchar_t*		text,
 	const wchar_t*		icon /*= 0*/,
 	s32					imageIndex /*= -1*/,
@@ -128,33 +127,27 @@ IGUITreeViewNode* CGUITreeViewNode::insertChildAfter(
 	void*					data /*= 0*/,
 	IReferenceCounted*			data2/* = 0*/ )
 {
-	core::list<CGUITreeViewNode*>::Iterator	itOther;
-	CGUITreeViewNode*									newChild = 0;
-
-	for( itOther = Children.begin(); itOther != Children.end(); itOther++ )
-	{
-		if( other == *itOther )
-		{
-			newChild = new CGUITreeViewNode( Owner, this );
-			newChild->Text = text;
-			newChild->Icon = icon;
-			newChild->ImageIndex = imageIndex;
-			newChild->SelectedImageIndex = selectedImageIndex;
-			newChild->Data = data;
-			newChild->Data2 = data2;
-			if( data2 )
-			{
-				data2->grab();
-			}
-			Children.insert_after( itOther, newChild );
-			break;
-		}
-	}
+	// This cast is needed to access the ParentPos member of `other`.
+	// The abstraction was already broken, because Children is a list of
+	// CGUITreeViewNode, not IGUITreeViewNode. The existing code was
+	// implicitly casting through pointer comparison.
+	auto other = static_cast<CGUITreeViewNode*>(iother);
+	assert(other->Parent == this);
+	auto newChild = new CGUITreeViewNode( Owner, this );
+	newChild->ParentPos = Children.insert(std::next(other->ParentPos), newChild);
+	newChild->Text = text;
+	newChild->Icon = icon;
+	newChild->ImageIndex = imageIndex;
+	newChild->SelectedImageIndex = selectedImageIndex;
+	newChild->Data = data;
+	newChild->Data2 = data2;
+	if( data2 )
+		data2->grab();
 	return newChild;
 }
 
 IGUITreeViewNode* CGUITreeViewNode::insertChildBefore(
-	IGUITreeViewNode*	other,
+	IGUITreeViewNode*	iother,
 	const wchar_t*		text,
 	const wchar_t*		icon /*= 0*/,
 	s32					imageIndex /*= -1*/,
@@ -162,28 +155,18 @@ IGUITreeViewNode* CGUITreeViewNode::insertChildBefore(
 	void*					data /*= 0*/,
 	IReferenceCounted*			data2/* = 0*/ )
 {
-	core::list<CGUITreeViewNode*>::Iterator	itOther;
-	CGUITreeViewNode*									newChild = 0;
-
-	for( itOther = Children.begin(); itOther != Children.end(); itOther++ )
-	{
-		if( other == *itOther )
-		{
-			newChild = new CGUITreeViewNode( Owner, this );
-			newChild->Text = text;
-			newChild->Icon = icon;
-			newChild->ImageIndex = imageIndex;
-			newChild->SelectedImageIndex = selectedImageIndex;
-			newChild->Data = data;
-			newChild->Data2 = data2;
-			if( data2 )
-			{
-				data2->grab();
-			}
-			Children.insert_before( itOther, newChild );
-			break;
-		}
-	}
+	auto other = static_cast<CGUITreeViewNode*>(iother);
+	assert(other->Parent == this);
+	auto newChild = new CGUITreeViewNode( Owner, this );
+	newChild->ParentPos = Children.insert(other->ParentPos, newChild);
+	newChild->Text = text;
+	newChild->Icon = icon;
+	newChild->ImageIndex = imageIndex;
+	newChild->SelectedImageIndex = selectedImageIndex;
+	newChild->Data = data;
+	newChild->Data2 = data2;
+	if( data2 )
+		data2->grab();
 	return newChild;
 }
 
@@ -195,7 +178,7 @@ IGUITreeViewNode* CGUITreeViewNode::getFirstChild() const
 	}
 	else
 	{
-		return *( Children.begin() );
+		return Children.front();
 	}
 }
 
@@ -207,7 +190,7 @@ IGUITreeViewNode* CGUITreeViewNode::getLastChild() const
 	}
 	else
 	{
-		return *( Children.getLast() );
+		return Children.back();
 	}
 }
 
@@ -217,49 +200,24 @@ IGUITreeViewNode* CGUITreeViewNode::getDeepestChild(bool onlyVisible)
 		return this;
 	if ( onlyVisible && !getExpanded() )
 		return this;
-	core::list<CGUITreeViewNode*>::Iterator it = Children.getLast();
-	return (*it)->getDeepestChild(onlyVisible);
+	return Children.back()->getDeepestChild(onlyVisible);
 }
 
 IGUITreeViewNode* CGUITreeViewNode::getPrevSibling() const
 {
-	if( Parent )
-	{
-		core::list<CGUITreeViewNode*>::Iterator	itPrev;
-		for( core::list<CGUITreeViewNode*>::Iterator it = Parent->Children.begin(); it != Parent->Children.end(); ++it )
-		{
-			if( this == *it )
-			{
-				if( it != Parent->Children.begin() )
-				{
-					return *itPrev;
-				}
-				break;
-			}
-			itPrev = it;
-		}
-	}
-	return 0;
+	if (!Parent || ParentPos == Parent->Children.begin())
+		return nullptr;
+	return *std::prev(ParentPos);
 }
 
 IGUITreeViewNode* CGUITreeViewNode::getNextSibling() const
 {
-	if( Parent )
-	{
-		// Note: Slow.
-		for( core::list<CGUITreeViewNode*>::Iterator it = Parent->Children.begin(); it != Parent->Children.end(); ++it )
-		{
-			if( this == *it )
-			{
-				if( it != Parent->Children.getLast() )
-				{
-					return *( ++it );
-				}
-				break;
-			}
-		}
-	}
-	return 0;
+	if (!Parent)
+		return nullptr;
+	auto nextIt = std::next(ParentPos);
+	if (nextIt == Parent->Children.end())
+		return nullptr;
+	return *nextIt;
 }
 
 u32 CGUITreeViewNode::countVisibleChildrenRecursive() const
@@ -267,10 +225,8 @@ u32 CGUITreeViewNode::countVisibleChildrenRecursive() const
 	u32 result = Children.size();
 	if ( result > 0 )
 	{
-		const core::list<CGUITreeViewNode*>::ConstIterator itEnd = Children.end();
-		for ( core::list<CGUITreeViewNode*>::ConstIterator it = Children.begin(); it != itEnd; ++it )
+		for (const CGUITreeViewNode* node : Children)
 		{
-			const CGUITreeViewNode* node = (*it);
 			if ( node->Expanded )
 				result += node->countVisibleChildrenRecursive();
 		}
@@ -278,36 +234,29 @@ u32 CGUITreeViewNode::countVisibleChildrenRecursive() const
 	return result;
 }
 
-bool CGUITreeViewNode::getNextIterator(irr::core::array< irr::core::list<CGUITreeViewNode*>::Iterator >& iteratorStack, bool onlyVisible)
+bool CGUITreeViewNode::getNextIterator(irr::core::array< std::list<CGUITreeViewNode*>::iterator >& iteratorStack, bool onlyVisible)
 {
 	if ( iteratorStack.empty() )
 		return false;
 
-	irr::core::list<CGUITreeViewNode*>::Iterator itEnd;	// Irrlicht just has 0 pointer in default iterator
-	irr::core::list<CGUITreeViewNode*>::Iterator& iterLast = iteratorStack.getLast();
-	if (iterLast != itEnd)
+	// The iterator on top is always on a node; the list it runs over belongs to that node's parent
+	CGUITreeViewNode* node = *iteratorStack.getLast();
+	if( !node->Children.empty() && (!onlyVisible || node->Expanded))
 	{
-		CGUITreeViewNode* node = (*iterLast);
-		if( !node->Children.empty() && (!onlyVisible || node->Expanded))
-		{
-			iteratorStack.push_back(node->Children.begin());
-			return true;
-		}
-
-		++iterLast;
-		if ( iterLast != itEnd)
-			return true;
+		iteratorStack.push_back(node->Children.begin());
+		return true;
 	}
 
 	while(1)
 	{
+		std::list<CGUITreeViewNode*>::iterator& last = iteratorStack.getLast();
+		const CGUITreeViewNode* parent = (*last)->Parent;
+		++last;
+		if ( last != parent->Children.end() )
+			return true;
 		iteratorStack.erase(iteratorStack.size()-1);	// pop_back
 		if ( iteratorStack.empty() )
 			return false;
-		irr::core::list<CGUITreeViewNode*>::Iterator& parentLast = iteratorStack.getLast();
-		++parentLast;
-		if ( parentLast != itEnd )
-			return true;
 	}
 }
 
@@ -369,70 +318,41 @@ IGUITreeViewNode* CGUITreeViewNode::getPrevNode(bool onlyVisible, bool includeRo
 	return prev;
 }
 
-bool CGUITreeViewNode::deleteChild( IGUITreeViewNode* child )
+bool CGUITreeViewNode::deleteChild( IGUITreeViewNode* ichild )
 {
-	for(core::list<CGUITreeViewNode*>::Iterator itChild = Children.begin(); itChild != Children.end(); ++itChild )
-	{
-		if( child == *itChild )
-		{
-			child->setSelected(false);
-			child->drop();
-			Children.erase( itChild );
-			return true;
-		}
-	}
-	return false;
+	auto child = static_cast<CGUITreeViewNode*>(ichild);
+	assert(child->Parent == this);
+	Children.erase(child->ParentPos);
+	child->setSelected(false);
+	child->Parent = nullptr;
+	child->drop();
+	return true;
 }
 
-bool CGUITreeViewNode::moveChildUp( IGUITreeViewNode* child )
+bool CGUITreeViewNode::moveChildUp( IGUITreeViewNode* ichild )
 {
-	core::list<CGUITreeViewNode*>::Iterator	itChild;
-	core::list<CGUITreeViewNode*>::Iterator	itOther;
-	CGUITreeViewNode*									nodeTmp;
-	bool													moved = false;
-
-	for( itChild = Children.begin(); itChild != Children.end(); itChild++ )
-	{
-		if( child == *itChild )
-		{
-			if( itChild != Children.begin() )
-			{
-				nodeTmp = *itChild;
-				*itChild = *itOther;
-				*itOther = nodeTmp;
-				moved = true;
-			}
-			break;
-		}
-		itOther = itChild;
-	}
-	return moved;
+	auto child = static_cast<CGUITreeViewNode*>(ichild);
+	assert(child->Parent == this);
+	if (child->ParentPos == Children.begin())
+		return false;
+	auto curPos = child->ParentPos;
+	auto prevPos = std::prev(child->ParentPos);
+	std::swap(*curPos, *prevPos);
+	std::swap((*curPos)->ParentPos, (*prevPos)->ParentPos);
+	return true;
 }
 
-bool CGUITreeViewNode::moveChildDown( IGUITreeViewNode* child )
+bool CGUITreeViewNode::moveChildDown( IGUITreeViewNode* ichild )
 {
-	core::list<CGUITreeViewNode*>::Iterator	itChild;
-	core::list<CGUITreeViewNode*>::Iterator	itOther;
-	CGUITreeViewNode*									nodeTmp;
-	bool													moved = false;
-
-	for( itChild = Children.begin(); itChild != Children.end(); itChild++ )
-	{
-		if( child == *itChild )
-		{
-			if( itChild != Children.getLast() )
-			{
-				itOther = itChild;
-				++itOther;
-				nodeTmp = *itChild;
-				*itChild = *itOther;
-				*itOther = nodeTmp;
-				moved = true;
-			}
-			break;
-		}
-	}
-	return moved;
+	auto child = static_cast<CGUITreeViewNode*>(ichild);
+	assert(child->Parent == this);
+	auto nextPos = std::next(child->ParentPos);
+	if (nextPos == Children.end())
+		return false;
+	auto curPos = child->ParentPos;
+	std::swap(*curPos, *nextPos);
+	std::swap((*curPos)->ParentPos, (*nextPos)->ParentPos);
+	return true;
 }
 
 void CGUITreeViewNode::setExpanded( bool expanded )
