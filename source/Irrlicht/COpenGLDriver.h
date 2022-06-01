@@ -216,22 +216,6 @@ namespace video
 		//! driver, it would return "Direct3D8.1".
 		virtual const wchar_t* getName() const IRR_OVERRIDE;
 
-		//! deletes all dynamic lights there are
-		virtual void deleteAllDynamicLights() IRR_OVERRIDE;
-
-		//! adds a dynamic light, returning an index to the light
-		//! \param light: the light data to use to create the light
-		//! \return An index to the light, or -1 if an error occurs
-		virtual s32 addDynamicLight(const SLight& light) IRR_OVERRIDE;
-
-		//! Turns a dynamic light on or off
-		//! \param lightIndex: the index returned by addDynamicLight
-		//! \param turnOn: true to turn the light on, false to turn it off
-		virtual void turnLightOn(s32 lightIndex, bool turnOn) IRR_OVERRIDE;
-
-		//! returns the maximal amount of dynamic lights the device can handle
-		virtual u32 getMaximalDynamicLightAmount() const IRR_OVERRIDE;
-
 		//! Sets the dynamic ambient light color. The default color is
 		//! (0,0,0,0) which means it is dark.
 		//! \param color: New color of the ambient light.
@@ -508,22 +492,6 @@ namespace video
 		E_OPENGL_ACTIVE_PIPELINE ActivePipelineState;
 
 		SIrrlichtCreationParameters Params;
-
-		//! All the lights that have been requested; a hardware limited
-		//! number of them will be used at once.
-		struct RequestedLight
-		{
-			RequestedLight()
-				: HardwareLightIndex(-1), DesireToBeOn(true) { }
-
-			RequestedLight(SLight const & lightData)
-				: LightData(lightData), HardwareLightIndex(-1), DesireToBeOn(true) { }
-
-			SLight	LightData;
-			s32	HardwareLightIndex; // GL_LIGHT0 - GL_LIGHT7
-			bool	DesireToBeOn;
-		};
-		core::array<RequestedLight> RequestedLights;
 
 		//! Built-in 2D quad for 2D rendering.
 		S3DVertex Quad2DVertices[4];

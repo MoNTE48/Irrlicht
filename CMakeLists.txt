@@ -35,8 +35,6 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CBoneSceneNode.cpp
 	source/Irrlicht/CCameraSceneNode.cpp
 	source/Irrlicht/CColorConverter.cpp
-	source/Irrlicht/CDefaultGUIElementFactory.cpp
-	source/Irrlicht/CDefaultSceneNodeFactory.cpp
 	source/Irrlicht/CDummyTransformationSceneNode.cpp
 	source/Irrlicht/CEGLManager.cpp
 	source/Irrlicht/CEmptySceneNode.cpp
@@ -54,7 +52,6 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CGUIImage.cpp
 	source/Irrlicht/CGUIImageList.cpp
 	source/Irrlicht/CGUIListBox.cpp
-	source/Irrlicht/CGUIModalScreen.cpp
 	source/Irrlicht/CGUIScrollBar.cpp
 	source/Irrlicht/CGUISkin.cpp
 	source/Irrlicht/CGUISpriteBank.cpp

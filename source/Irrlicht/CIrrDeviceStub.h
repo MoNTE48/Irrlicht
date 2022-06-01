@@ -15,7 +15,6 @@ namespace irr
 	// lots of prototypes:
 	class ILogger;
 	class CLogger;
-	class IRandomizer;
 
 	namespace gui
 	{
@@ -73,8 +72,6 @@ namespace irr
 		//! \return Returns a pointer to the mouse cursor control interface.
 		virtual gui::ICursorControl* getCursorControl() IRR_OVERRIDE;
 
-		//! Returns a pointer to a list with all video modes supported by the gfx adapter.
-
 		//! return the context manager
 		virtual video::IContextManager* getContextManager() IRR_OVERRIDE;
 
@@ -99,15 +96,6 @@ namespace irr
 
 		//! Returns a pointer to the logger.
 		virtual ILogger* getLogger() IRR_OVERRIDE;
-
-		//! Provides access to the engine's currently set randomizer.
-		virtual IRandomizer* getRandomizer() const IRR_OVERRIDE;
-
-		//! Sets a new randomizer.
-		virtual void setRandomizer(IRandomizer* r) IRR_OVERRIDE;
-
-		//! Creates a new default randomizer.
-		virtual IRandomizer* createDefaultRandomizer() const IRR_OVERRIDE;
 
 		//! Returns the operation system opertator object.
 		virtual IOSOperator* getOSOperator() IRR_OVERRIDE;
@@ -207,7 +195,6 @@ namespace irr
 		IEventReceiver* UserReceiver;
 		CLogger* Logger;
 		IOSOperator* Operator;
-		IRandomizer* Randomizer;
 		io::IFileSystem* FileSystem;
 		scene::ISceneManager* InputReceivingSceneManager;
 

@@ -33,8 +33,6 @@ LOCAL_SRC_FILES := \
 					CBoneSceneNode.cpp \
 					CCameraSceneNode.cpp \
 					CColorConverter.cpp \
-					CDefaultGUIElementFactory.cpp \
-					CDefaultSceneNodeFactory.cpp \
 					CDummyTransformationSceneNode.cpp \
 					CEmptySceneNode.cpp \
 					CFileList.cpp \
@@ -51,7 +49,6 @@ LOCAL_SRC_FILES := \
 					CGUIImage.cpp \
 					CGUIImageList.cpp \
 					CGUIListBox.cpp \
-					CGUIModalScreen.cpp \
 					CGUIScrollBar.cpp \
 					CGUISkin.cpp \
 					CGUISpriteBank.cpp \

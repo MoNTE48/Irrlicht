@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		5E34C9F91B7F6EBF00F212E8 /* CDefaultGUIElementFactory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7E21B7F50DE00F212E8 /* CDefaultGUIElementFactory.cpp */; };
 		5E34C9FB1B7F6EBF00F212E8 /* CGUIButton.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7A91B7F50A900F212E8 /* CGUIButton.cpp */; };
 		5E34C9FD1B7F6EBF00F212E8 /* CGUICheckBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7AB1B7F50A900F212E8 /* CGUICheckBox.cpp */; };
 		5E34CA011B7F6EBF00F212E8 /* CGUIComboBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7AF1B7F50A900F212E8 /* CGUIComboBox.cpp */; };
@@ -18,7 +17,6 @@
 		5E34CA0D1B7F6EBF00F212E8 /* CGUIImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7BB1B7F50A900F212E8 /* CGUIImage.cpp */; };
 		5E34CA0F1B7F6EBF00F212E8 /* CGUIImageList.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7BD1B7F50A900F212E8 /* CGUIImageList.cpp */; };
 		5E34CA131B7F6EBF00F212E8 /* CGUIListBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7C11B7F50A900F212E8 /* CGUIListBox.cpp */; };
-		5E34CA1B1B7F6EBF00F212E8 /* CGUIModalScreen.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7C91B7F50A900F212E8 /* CGUIModalScreen.cpp */; };
 		5E34CA1F1B7F6EBF00F212E8 /* CGUIScrollBar.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7CD1B7F50A900F212E8 /* CGUIScrollBar.cpp */; };
 		5E34CA211B7F6EBF00F212E8 /* CGUISkin.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7CF1B7F50A900F212E8 /* CGUISkin.cpp */; };
 		5E34CA251B7F6EBF00F212E8 /* CGUISpriteBank.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7D31B7F50A900F212E8 /* CGUISpriteBank.cpp */; };
@@ -51,7 +49,6 @@
 		5E34CB5C1B7F6EC300F212E8 /* CDummyTransformationSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9341B7F68D600F212E8 /* CDummyTransformationSceneNode.cpp */; };
 		5E34CB5E1B7F6EC300F212E8 /* CEmptySceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9361B7F68D600F212E8 /* CEmptySceneNode.cpp */; };
 		5E34CB621B7F6EC300F212E8 /* CMeshSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C93A1B7F68D600F212E8 /* CMeshSceneNode.cpp */; };
-		5E34CB841B7F6EC400F212E8 /* CDefaultSceneNodeFactory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */; };
 		5E34CB881B7F6EC400F212E8 /* CMeshCache.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */; };
 		5E34CB8A1B7F6EC400F212E8 /* CMeshManipulator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */; };
 		5E34CB8C1B7F6EC400F212E8 /* CSceneManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B71B7F664100F212E8 /* CSceneManager.cpp */; };
@@ -64,7 +61,6 @@
 		5E34CBD71B7F6EC700F212E8 /* CFPSCounter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9AA1B7F6B6800F212E8 /* CFPSCounter.cpp */; };
 		5E34CBD91B7F6EC700F212E8 /* CImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9AC1B7F6B6800F212E8 /* CImage.cpp */; };
 		5E34CBDB1B7F6EC700F212E8 /* CNullDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9AE1B7F6B6800F212E8 /* CNullDriver.cpp */; };
-		5E5732B31C18E212003F664E /* CDefaultGUIElementFactory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7E21B7F50DE00F212E8 /* CDefaultGUIElementFactory.cpp */; };
 		5E5732B41C18E212003F664E /* CGUIButton.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7A91B7F50A900F212E8 /* CGUIButton.cpp */; };
 		5E5732B51C18E212003F664E /* CGUICheckBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7AB1B7F50A900F212E8 /* CGUICheckBox.cpp */; };
 		5E5732B71C18E212003F664E /* CGUIComboBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7AF1B7F50A900F212E8 /* CGUIComboBox.cpp */; };
@@ -75,7 +71,6 @@
 		5E5732BD1C18E212003F664E /* CGUIImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7BB1B7F50A900F212E8 /* CGUIImage.cpp */; };
 		5E5732BE1C18E212003F664E /* CGUIImageList.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7BD1B7F50A900F212E8 /* CGUIImageList.cpp */; };
 		5E5732C01C18E212003F664E /* CGUIListBox.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7C11B7F50A900F212E8 /* CGUIListBox.cpp */; };
-		5E5732C41C18E212003F664E /* CGUIModalScreen.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7C91B7F50A900F212E8 /* CGUIModalScreen.cpp */; };
 		5E5732C61C18E212003F664E /* CGUIScrollBar.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7CD1B7F50A900F212E8 /* CGUIScrollBar.cpp */; };
 		5E5732C71C18E212003F664E /* CGUISkin.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7CF1B7F50A900F212E8 /* CGUISkin.cpp */; };
 		5E5732C91C18E212003F664E /* CGUISpriteBank.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C7D31B7F50A900F212E8 /* CGUISpriteBank.cpp */; };
@@ -108,7 +103,6 @@
 		5E57337E1C18E212003F664E /* CDummyTransformationSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9341B7F68D600F212E8 /* CDummyTransformationSceneNode.cpp */; };
 		5E57337F1C18E212003F664E /* CEmptySceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9361B7F68D600F212E8 /* CEmptySceneNode.cpp */; };
 		5E5733811C18E212003F664E /* CMeshSceneNode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C93A1B7F68D600F212E8 /* CMeshSceneNode.cpp */; };
-		5E5733931C18E212003F664E /* CDefaultSceneNodeFactory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */; };
 		5E5733951C18E212003F664E /* CMeshCache.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */; };
 		5E5733961C18E212003F664E /* CMeshManipulator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */; };
 		5E5733971C18E212003F664E /* CSceneManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C8B71B7F664100F212E8 /* CSceneManager.cpp */; };
@@ -167,7 +161,6 @@
 		5E34C6F41B7F4AFB00F212E8 /* EMaterialFlags.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMaterialFlags.h; path = ../../include/EMaterialFlags.h; sourceTree = "<group>"; };
 		5E34C6F51B7F4AFB00F212E8 /* EMaterialTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMaterialTypes.h; path = ../../include/EMaterialTypes.h; sourceTree = "<group>"; };
 		5E34C6F61B7F4AFB00F212E8 /* EMeshWriterEnums.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMeshWriterEnums.h; path = ../../include/EMeshWriterEnums.h; sourceTree = "<group>"; };
-		5E34C6F71B7F4AFB00F212E8 /* EMessageBoxFlags.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EMessageBoxFlags.h; path = ../../include/EMessageBoxFlags.h; sourceTree = "<group>"; };
 		5E34C6F81B7F4AFB00F212E8 /* EPrimitiveTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EPrimitiveTypes.h; path = ../../include/EPrimitiveTypes.h; sourceTree = "<group>"; };
 		5E34C6FA1B7F4AFC00F212E8 /* ESceneNodeTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ESceneNodeTypes.h; path = ../../include/ESceneNodeTypes.h; sourceTree = "<group>"; };
 		5E34C6FB1B7F4AFC00F212E8 /* EShaderTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EShaderTypes.h; path = ../../include/EShaderTypes.h; sourceTree = "<group>"; };
@@ -190,32 +183,22 @@
 		5E34C7141B7F4AFC00F212E8 /* IGPUProgrammingServices.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGPUProgrammingServices.h; path = ../../include/IGPUProgrammingServices.h; sourceTree = "<group>"; };
 		5E34C7151B7F4AFC00F212E8 /* IGUIButton.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIButton.h; path = ../../include/IGUIButton.h; sourceTree = "<group>"; };
 		5E34C7161B7F4AFC00F212E8 /* IGUICheckBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUICheckBox.h; path = ../../include/IGUICheckBox.h; sourceTree = "<group>"; };
-		5E34C7171B7F4AFC00F212E8 /* IGUIColorSelectDialog.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIColorSelectDialog.h; path = ../../include/IGUIColorSelectDialog.h; sourceTree = "<group>"; };
 		5E34C7181B7F4AFC00F212E8 /* IGUIComboBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIComboBox.h; path = ../../include/IGUIComboBox.h; sourceTree = "<group>"; };
-		5E34C7191B7F4AFC00F212E8 /* IGUIContextMenu.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIContextMenu.h; path = ../../include/IGUIContextMenu.h; sourceTree = "<group>"; };
 		5E34C71A1B7F4AFC00F212E8 /* IGUIEditBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIEditBox.h; path = ../../include/IGUIEditBox.h; sourceTree = "<group>"; };
 		5E34C71B1B7F4AFC00F212E8 /* IGUIElement.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIElement.h; path = ../../include/IGUIElement.h; sourceTree = "<group>"; };
-		5E34C71C1B7F4AFC00F212E8 /* IGUIElementFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIElementFactory.h; path = ../../include/IGUIElementFactory.h; sourceTree = "<group>"; };
 		5E34C71D1B7F4AFC00F212E8 /* IGUIEnvironment.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIEnvironment.h; path = ../../include/IGUIEnvironment.h; sourceTree = "<group>"; };
 		5E34C71E1B7F4AFC00F212E8 /* IGUIFileOpenDialog.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIFileOpenDialog.h; path = ../../include/IGUIFileOpenDialog.h; sourceTree = "<group>"; };
 		5E34C71F1B7F4AFC00F212E8 /* IGUIFont.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIFont.h; path = ../../include/IGUIFont.h; sourceTree = "<group>"; };
 		5E34C7201B7F4AFC00F212E8 /* IGUIFontBitmap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIFontBitmap.h; path = ../../include/IGUIFontBitmap.h; sourceTree = "<group>"; };
 		5E34C7211B7F4AFC00F212E8 /* IGUIImage.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIImage.h; path = ../../include/IGUIImage.h; sourceTree = "<group>"; };
 		5E34C7221B7F4AFC00F212E8 /* IGUIImageList.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIImageList.h; path = ../../include/IGUIImageList.h; sourceTree = "<group>"; };
-		5E34C7231B7F4AFC00F212E8 /* IGUIInOutFader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIInOutFader.h; path = ../../include/IGUIInOutFader.h; sourceTree = "<group>"; };
 		5E34C7241B7F4AFC00F212E8 /* IGUIListBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIListBox.h; path = ../../include/IGUIListBox.h; sourceTree = "<group>"; };
-		5E34C7251B7F4AFC00F212E8 /* IGUIMeshViewer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIMeshViewer.h; path = ../../include/IGUIMeshViewer.h; sourceTree = "<group>"; };
-		5E34C7261B7F4AFC00F212E8 /* IGUIProfiler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIProfiler.h; path = ../../include/IGUIProfiler.h; sourceTree = "<group>"; };
 		5E34C7271B7F4AFC00F212E8 /* IGUIScrollBar.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIScrollBar.h; path = ../../include/IGUIScrollBar.h; sourceTree = "<group>"; };
 		5E34C7281B7F4AFC00F212E8 /* IGUISkin.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUISkin.h; path = ../../include/IGUISkin.h; sourceTree = "<group>"; };
-		5E34C7291B7F4AFC00F212E8 /* IGUISpinBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUISpinBox.h; path = ../../include/IGUISpinBox.h; sourceTree = "<group>"; };
 		5E34C72A1B7F4AFC00F212E8 /* IGUISpriteBank.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUISpriteBank.h; path = ../../include/IGUISpriteBank.h; sourceTree = "<group>"; };
 		5E34C72B1B7F4AFC00F212E8 /* IGUIStaticText.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIStaticText.h; path = ../../include/IGUIStaticText.h; sourceTree = "<group>"; };
 		5E34C72C1B7F4AFC00F212E8 /* IGUITabControl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUITabControl.h; path = ../../include/IGUITabControl.h; sourceTree = "<group>"; };
-		5E34C72D1B7F4AFC00F212E8 /* IGUITable.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUITable.h; path = ../../include/IGUITable.h; sourceTree = "<group>"; };
 		5E34C72E1B7F4AFC00F212E8 /* IGUIToolbar.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIToolbar.h; path = ../../include/IGUIToolbar.h; sourceTree = "<group>"; };
-		5E34C72F1B7F4AFC00F212E8 /* IGUITreeView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUITreeView.h; path = ../../include/IGUITreeView.h; sourceTree = "<group>"; };
-		5E34C7301B7F4AFC00F212E8 /* IGUIWindow.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IGUIWindow.h; path = ../../include/IGUIWindow.h; sourceTree = "<group>"; };
 		5E34C7311B7F4AFC00F212E8 /* IImage.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IImage.h; path = ../../include/IImage.h; sourceTree = "<group>"; };
 		5E34C7321B7F4AFC00F212E8 /* IImageLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IImageLoader.h; path = ../../include/IImageLoader.h; sourceTree = "<group>"; };
 		5E34C7331B7F4AFC00F212E8 /* IImageWriter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IImageWriter.h; path = ../../include/IImageWriter.h; sourceTree = "<group>"; };
@@ -232,7 +215,6 @@
 		5E34C7411B7F4AFC00F212E8 /* IMeshWriter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IMeshWriter.h; path = ../../include/IMeshWriter.h; sourceTree = "<group>"; };
 		5E34C7431B7F4AFC00F212E8 /* IOSOperator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IOSOperator.h; path = ../../include/IOSOperator.h; sourceTree = "<group>"; };
 		5E34C7511B7F4AFC00F212E8 /* IProfiler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IProfiler.h; path = ../../include/IProfiler.h; sourceTree = "<group>"; };
-		5E34C7541B7F4AFC00F212E8 /* IRandomizer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IRandomizer.h; path = ../../include/IRandomizer.h; sourceTree = "<group>"; };
 		5E34C7551B7F4AFC00F212E8 /* IReadFile.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IReadFile.h; path = ../../include/IReadFile.h; sourceTree = "<group>"; };
 		5E34C7561B7F4AFC00F212E8 /* IReferenceCounted.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IReferenceCounted.h; path = ../../include/IReferenceCounted.h; sourceTree = "<group>"; };
 		5E34C7571B7F4AFC00F212E8 /* irrAllocator.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = irrAllocator.h; path = ../../include/irrAllocator.h; sourceTree = "<group>"; };
@@ -249,7 +231,6 @@
 		5E34C7651B7F4AFC00F212E8 /* ISceneLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneLoader.h; path = ../../include/ISceneLoader.h; sourceTree = "<group>"; };
 		5E34C7661B7F4AFC00F212E8 /* ISceneManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneManager.h; path = ../../include/ISceneManager.h; sourceTree = "<group>"; };
 		5E34C7671B7F4AFC00F212E8 /* ISceneNode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNode.h; path = ../../include/ISceneNode.h; sourceTree = "<group>"; };
-		5E34C76D1B7F4AFC00F212E8 /* ISceneNodeFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneNodeFactory.h; path = ../../include/ISceneNodeFactory.h; sourceTree = "<group>"; };
 		5E34C76E1B7F4AFC00F212E8 /* ISceneUserDataSerializer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISceneUserDataSerializer.h; path = ../../include/ISceneUserDataSerializer.h; sourceTree = "<group>"; };
 		5E34C76F1B7F4AFC00F212E8 /* IShaderConstantSetCallBack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IShaderConstantSetCallBack.h; path = ../../include/IShaderConstantSetCallBack.h; sourceTree = "<group>"; };
 		5E34C7711B7F4AFC00F212E8 /* ISkinnedMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ISkinnedMesh.h; path = ../../include/ISkinnedMesh.h; sourceTree = "<group>"; };
@@ -274,7 +255,6 @@
 		5E34C78B1B7F4AFC00F212E8 /* SColor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SColor.h; path = ../../include/SColor.h; sourceTree = "<group>"; };
 		5E34C78C1B7F4AFC00F212E8 /* SExposedVideoData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SExposedVideoData.h; path = ../../include/SExposedVideoData.h; sourceTree = "<group>"; };
 		5E34C78D1B7F4AFC00F212E8 /* SIrrCreationParameters.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SIrrCreationParameters.h; path = ../../include/SIrrCreationParameters.h; sourceTree = "<group>"; };
-		5E34C78F1B7F4AFC00F212E8 /* SLight.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SLight.h; path = ../../include/SLight.h; sourceTree = "<group>"; };
 		5E34C7901B7F4AFC00F212E8 /* SMaterial.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMaterial.h; path = ../../include/SMaterial.h; sourceTree = "<group>"; };
 		5E34C7911B7F4AFC00F212E8 /* SMaterialLayer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMaterialLayer.h; path = ../../include/SMaterialLayer.h; sourceTree = "<group>"; };
 		5E34C7921B7F4AFC00F212E8 /* SMesh.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SMesh.h; path = ../../include/SMesh.h; sourceTree = "<group>"; };
@@ -306,8 +286,6 @@
 		5E34C7BE1B7F50A900F212E8 /* CGUIImageList.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CGUIImageList.h; sourceTree = "<group>"; };
 		5E34C7C11B7F50A900F212E8 /* CGUIListBox.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CGUIListBox.cpp; sourceTree = "<group>"; };
 		5E34C7C21B7F50A900F212E8 /* CGUIListBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CGUIListBox.h; sourceTree = "<group>"; };
-		5E34C7C91B7F50A900F212E8 /* CGUIModalScreen.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CGUIModalScreen.cpp; sourceTree = "<group>"; };
-		5E34C7CA1B7F50A900F212E8 /* CGUIModalScreen.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CGUIModalScreen.h; sourceTree = "<group>"; };
 		5E34C7CD1B7F50A900F212E8 /* CGUIScrollBar.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CGUIScrollBar.cpp; sourceTree = "<group>"; };
 		5E34C7CE1B7F50A900F212E8 /* CGUIScrollBar.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CGUIScrollBar.h; sourceTree = "<group>"; };
 		5E34C7CF1B7F50A900F212E8 /* CGUISkin.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CGUISkin.cpp; sourceTree = "<group>"; };
@@ -319,8 +297,6 @@
 		5E34C7D71B7F50A900F212E8 /* CGUITabControl.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CGUITabControl.cpp; sourceTree = "<group>"; };
 		5E34C7D81B7F50A900F212E8 /* CGUITabControl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CGUITabControl.h; sourceTree = "<group>"; };
 		5E34C7E11B7F50DE00F212E8 /* BuiltInFont.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BuiltInFont.h; sourceTree = "<group>"; };
-		5E34C7E21B7F50DE00F212E8 /* CDefaultGUIElementFactory.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CDefaultGUIElementFactory.cpp; sourceTree = "<group>"; };
-		5E34C7E31B7F50DE00F212E8 /* CDefaultGUIElementFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CDefaultGUIElementFactory.h; sourceTree = "<group>"; };
 		5E34C7E41B7F517000F212E8 /* CAttributeImpl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CAttributeImpl.h; sourceTree = "<group>"; };
 		5E34C7E51B7F517000F212E8 /* CAttributes.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CAttributes.cpp; sourceTree = "<group>"; };
 		5E34C7E61B7F517000F212E8 /* CAttributes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CAttributes.h; sourceTree = "<group>"; };
@@ -353,8 +329,6 @@
 		5E34C89C1B7F652600F212E8 /* os.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = os.cpp; sourceTree = "<group>"; };
 		5E34C89D1B7F652600F212E8 /* os.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = os.h; sourceTree = "<group>"; };
 		5E34C89E1B7F652600F212E8 /* utf8.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = utf8.cpp; sourceTree = "<group>"; };
-		5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CDefaultSceneNodeFactory.cpp; sourceTree = "<group>"; };
-		5E34C8B01B7F664100F212E8 /* CDefaultSceneNodeFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CDefaultSceneNodeFactory.h; sourceTree = "<group>"; };
 		5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMeshCache.cpp; sourceTree = "<group>"; };
 		5E34C8B41B7F664100F212E8 /* CMeshCache.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CMeshCache.h; sourceTree = "<group>"; };
 		5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = CMeshManipulator.cpp; sourceTree = "<group>"; };
@@ -488,7 +462,6 @@
 				5E34C7371B7F4AFC00F212E8 /* ILogger.h */,
 				5E34C7431B7F4AFC00F212E8 /* IOSOperator.h */,
 				5E34C7511B7F4AFC00F212E8 /* IProfiler.h */,
-				5E34C7541B7F4AFC00F212E8 /* IRandomizer.h */,
 				5E34C7561B7F4AFC00F212E8 /* IReferenceCounted.h */,
 				5E34C7591B7F4AFC00F212E8 /* IrrCompileConfig.h */,
 				5E34C75A1B7F4AFC00F212E8 /* irrlicht.h */,
@@ -573,7 +546,6 @@
 				5E34C7651B7F4AFC00F212E8 /* ISceneLoader.h */,
 				5E34C7661B7F4AFC00F212E8 /* ISceneManager.h */,
 				5E34C7671B7F4AFC00F212E8 /* ISceneNode.h */,
-				5E34C76D1B7F4AFC00F212E8 /* ISceneNodeFactory.h */,
 				5E34C76E1B7F4AFC00F212E8 /* ISceneUserDataSerializer.h */,
 				5E34C7711B7F4AFC00F212E8 /* ISkinnedMesh.h */,
 				5E34C7771B7F4AFC00F212E8 /* IVertexBuffer.h */,
@@ -630,7 +602,6 @@
 				5E34C7881B7F4AFC00F212E8 /* S3DVertex.h */,
 				5E34C78B1B7F4AFC00F212E8 /* SColor.h */,
 				5E34C78C1B7F4AFC00F212E8 /* SExposedVideoData.h */,
-				5E34C78F1B7F4AFC00F212E8 /* SLight.h */,
 				5E34C7901B7F4AFC00F212E8 /* SMaterial.h */,
 				5E34C7911B7F4AFC00F212E8 /* SMaterialLayer.h */,
 				5E34C7991B7F4AFC00F212E8 /* SVertexIndex.h */,
@@ -644,36 +615,25 @@
 				5E34C6F01B7F4AFB00F212E8 /* EFocusFlags.h */,
 				5E34C6F11B7F4AFB00F212E8 /* EGUIAlignment.h */,
 				5E34C6F21B7F4AFB00F212E8 /* EGUIElementTypes.h */,
-				5E34C6F71B7F4AFB00F212E8 /* EMessageBoxFlags.h */,
 				5E34C70C1B7F4AFC00F212E8 /* ICursorControl.h */,
 				5E34C7151B7F4AFC00F212E8 /* IGUIButton.h */,
 				5E34C7161B7F4AFC00F212E8 /* IGUICheckBox.h */,
-				5E34C7171B7F4AFC00F212E8 /* IGUIColorSelectDialog.h */,
 				5E34C7181B7F4AFC00F212E8 /* IGUIComboBox.h */,
-				5E34C7191B7F4AFC00F212E8 /* IGUIContextMenu.h */,
 				5E34C71A1B7F4AFC00F212E8 /* IGUIEditBox.h */,
 				5E34C71B1B7F4AFC00F212E8 /* IGUIElement.h */,
-				5E34C71C1B7F4AFC00F212E8 /* IGUIElementFactory.h */,
 				5E34C71D1B7F4AFC00F212E8 /* IGUIEnvironment.h */,
 				5E34C71E1B7F4AFC00F212E8 /* IGUIFileOpenDialog.h */,
 				5E34C71F1B7F4AFC00F212E8 /* IGUIFont.h */,
 				5E34C7201B7F4AFC00F212E8 /* IGUIFontBitmap.h */,
 				5E34C7211B7F4AFC00F212E8 /* IGUIImage.h */,
 				5E34C7221B7F4AFC00F212E8 /* IGUIImageList.h */,
-				5E34C7231B7F4AFC00F212E8 /* IGUIInOutFader.h */,
 				5E34C7241B7F4AFC00F212E8 /* IGUIListBox.h */,
-				5E34C7251B7F4AFC00F212E8 /* IGUIMeshViewer.h */,
-				5E34C7261B7F4AFC00F212E8 /* IGUIProfiler.h */,
 				5E34C7271B7F4AFC00F212E8 /* IGUIScrollBar.h */,
 				5E34C7281B7F4AFC00F212E8 /* IGUISkin.h */,
-				5E34C7291B7F4AFC00F212E8 /* IGUISpinBox.h */,
 				5E34C72A1B7F4AFC00F212E8 /* IGUISpriteBank.h */,
 				5E34C72B1B7F4AFC00F212E8 /* IGUIStaticText.h */,
 				5E34C72C1B7F4AFC00F212E8 /* IGUITabControl.h */,
-				5E34C72D1B7F4AFC00F212E8 /* IGUITable.h */,
 				5E34C72E1B7F4AFC00F212E8 /* IGUIToolbar.h */,
-				5E34C72F1B7F4AFC00F212E8 /* IGUITreeView.h */,
-				5E34C7301B7F4AFC00F212E8 /* IGUIWindow.h */,
 			);
 			name = gui;
 			sourceTree = "<group>";
@@ -682,8 +642,6 @@
 			isa = PBXGroup;
 			children = (
 				5E34C7E11B7F50DE00F212E8 /* BuiltInFont.h */,
-				5E34C7E21B7F50DE00F212E8 /* CDefaultGUIElementFactory.cpp */,
-				5E34C7E31B7F50DE00F212E8 /* CDefaultGUIElementFactory.h */,
 				5E34C7A91B7F50A900F212E8 /* CGUIButton.cpp */,
 				5E34C7AA1B7F50A900F212E8 /* CGUIButton.h */,
 				5E34C7AB1B7F50A900F212E8 /* CGUICheckBox.cpp */,
@@ -704,8 +662,6 @@
 				5E34C7BE1B7F50A900F212E8 /* CGUIImageList.h */,
 				5E34C7C11B7F50A900F212E8 /* CGUIListBox.cpp */,
 				5E34C7C21B7F50A900F212E8 /* CGUIListBox.h */,
-				5E34C7C91B7F50A900F212E8 /* CGUIModalScreen.cpp */,
-				5E34C7CA1B7F50A900F212E8 /* CGUIModalScreen.h */,
 				5E34C7CD1B7F50A900F212E8 /* CGUIScrollBar.cpp */,
 				5E34C7CE1B7F50A900F212E8 /* CGUIScrollBar.h */,
 				5E34C7CF1B7F50A900F212E8 /* CGUISkin.cpp */,
@@ -754,8 +710,6 @@
 				5E34C8A21B7F656C00F212E8 /* particleSystem */,
 				5E34C8A31B7F657A00F212E8 /* sceneNodes */,
 				5E34C8A41B7F658300F212E8 /* writers */,
-				5E34C8AF1B7F664100F212E8 /* CDefaultSceneNodeFactory.cpp */,
-				5E34C8B01B7F664100F212E8 /* CDefaultSceneNodeFactory.h */,
 				5E34C8B31B7F664100F212E8 /* CMeshCache.cpp */,
 				5E34C8B41B7F664100F212E8 /* CMeshCache.h */,
 				5E34C8B51B7F664100F212E8 /* CMeshManipulator.cpp */,
@@ -1060,7 +1014,6 @@
 				6A1BF5A0306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp in Sources */,
 				6A1BF5A2306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp in Sources */,
 				6A1BF5A7306ABFA500D17930 /* CVulkanDriver.cpp in Sources */,
-				5E34C9F91B7F6EBF00F212E8 /* CDefaultGUIElementFactory.cpp in Sources */,
 				84295DEA2D69443D00B6C388 /* mz_crypt.c in Sources */,
 				5E34C9FB1B7F6EBF00F212E8 /* CGUIButton.cpp in Sources */,
 				5E34C9FD1B7F6EBF00F212E8 /* CGUICheckBox.cpp in Sources */,
@@ -1072,7 +1025,6 @@
 				5E34CA0D1B7F6EBF00F212E8 /* CGUIImage.cpp in Sources */,
 				5E34CA0F1B7F6EBF00F212E8 /* CGUIImageList.cpp in Sources */,
 				5E34CA131B7F6EBF00F212E8 /* CGUIListBox.cpp in Sources */,
-				5E34CA1B1B7F6EBF00F212E8 /* CGUIModalScreen.cpp in Sources */,
 				5E34CA1F1B7F6EBF00F212E8 /* CGUIScrollBar.cpp in Sources */,
 				5E34CA211B7F6EBF00F212E8 /* CGUISkin.cpp in Sources */,
 				5E34CA251B7F6EBF00F212E8 /* CGUISpriteBank.cpp in Sources */,
@@ -1106,7 +1058,6 @@
 				5E34CB5C1B7F6EC300F212E8 /* CDummyTransformationSceneNode.cpp in Sources */,
 				5E34CB5E1B7F6EC300F212E8 /* CEmptySceneNode.cpp in Sources */,
 				5E34CB621B7F6EC300F212E8 /* CMeshSceneNode.cpp in Sources */,
-				5E34CB841B7F6EC400F212E8 /* CDefaultSceneNodeFactory.cpp in Sources */,
 				5E34CB881B7F6EC400F212E8 /* CMeshCache.cpp in Sources */,
 				5E34CB8A1B7F6EC400F212E8 /* CMeshManipulator.cpp in Sources */,
 				5E34CB8C1B7F6EC400F212E8 /* CSceneManager.cpp in Sources */,
@@ -1129,7 +1080,6 @@
 			files = (
 				6A1BF5A5306ABFA500D17930 /* CMetalDriver.cpp in Sources */,
 				B00105000000000000000001 /* CEGLManager.cpp in Sources */,
-				5E5732B31C18E212003F664E /* CDefaultGUIElementFactory.cpp in Sources */,
 				5E5732B41C18E212003F664E /* CGUIButton.cpp in Sources */,
 				5E5732B51C18E212003F664E /* CGUICheckBox.cpp in Sources */,
 				5E5732B71C18E212003F664E /* CGUIComboBox.cpp in Sources */,
@@ -1140,7 +1090,6 @@
 				5E5732BD1C18E212003F664E /* CGUIImage.cpp in Sources */,
 				5E5732BE1C18E212003F664E /* CGUIImageList.cpp in Sources */,
 				5E5732C01C18E212003F664E /* CGUIListBox.cpp in Sources */,
-				5E5732C41C18E212003F664E /* CGUIModalScreen.cpp in Sources */,
 				8495BD2F28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */,
 				C1D05DA7E10500000000A002 /* CIrrDeviceSDLiOS.mm in Sources */,
 				5E5732C61C18E212003F664E /* CGUIScrollBar.cpp in Sources */,
@@ -1178,7 +1127,6 @@
 				5E57337E1C18E212003F664E /* CDummyTransformationSceneNode.cpp in Sources */,
 				5E57337F1C18E212003F664E /* CEmptySceneNode.cpp in Sources */,
 				5E5733811C18E212003F664E /* CMeshSceneNode.cpp in Sources */,
-				5E5733931C18E212003F664E /* CDefaultSceneNodeFactory.cpp in Sources */,
 				5E5733951C18E212003F664E /* CMeshCache.cpp in Sources */,
 				5E5733961C18E212003F664E /* CMeshManipulator.cpp in Sources */,
 				5E5733971C18E212003F664E /* CSceneManager.cpp in Sources */,

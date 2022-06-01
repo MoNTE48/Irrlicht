@@ -192,9 +192,6 @@
     <ClInclude Include="..\..\include\SExposedVideoData.h">
       <Filter>include\video</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\SLight.h">
-      <Filter>include\video</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\SMaterial.h">
       <Filter>include\video</Filter>
     </ClInclude>
@@ -432,9 +429,6 @@
     <ClInclude Include="..\..\include\ISceneNodeAnimatorFactory.h">
       <Filter>include\scene</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\ISceneNodeFactory.h">
-      <Filter>include\scene</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\IShadowVolumeSceneNode.h">
       <Filter>include\scene</Filter>
     </ClInclude>
@@ -486,9 +480,6 @@
     <ClInclude Include="..\..\include\EGUIElementTypes.h">
       <Filter>include\gui</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\EMessageBoxFlags.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\EFocusFlags.h">
       <Filter>include\gui</Filter>
     </ClInclude>
@@ -504,16 +495,10 @@
     <ClInclude Include="..\..\include\IGUIComboBox.h">
       <Filter>include\gui</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\IGUIContextMenu.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\IGUIEditBox.h">
       <Filter>include\gui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\IGUIElement.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\include\IGUIElementFactory.h">
       <Filter>include\gui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\IGUIEnvironment.h">
@@ -531,25 +516,13 @@
     <ClInclude Include="..\..\include\IGUIImageList.h">
       <Filter>include\gui</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\IGUIInOutFader.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\IGUIListBox.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\include\IGUIMeshViewer.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\include\IGUIProfiler.h">
       <Filter>include\gui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\IGUIScrollBar.h">
       <Filter>include\gui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\IGUISkin.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\include\IGUISpinBox.h">
       <Filter>include\gui</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\IGUISpriteBank.h">
@@ -564,16 +537,7 @@
     <ClInclude Include="..\..\include\IGUIToolbar.h">
       <Filter>include\gui</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\IGUITreeView.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\include\IGUIWindow.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
     <ClInclude Include="CDefaultSceneNodeAnimatorFactory.h">
-      <Filter>Irrlicht\scene</Filter>
-    </ClInclude>
-    <ClInclude Include="CDefaultSceneNodeFactory.h">
       <Filter>Irrlicht\scene</Filter>
     </ClInclude>
     <ClInclude Include="CGeometryCreator.h">
@@ -759,9 +723,6 @@
     <ClInclude Include="CSceneNodeAnimatorTexture.h">
       <Filter>Irrlicht\scene\animators</Filter>
     </ClInclude>
-    <ClInclude Include="IZBuffer.h">
-      <Filter>Irrlicht\video\Software</Filter>
-    </ClInclude>
     <ClInclude Include="CColorConverter.h">
       <Filter>Irrlicht\video\Null</Filter>
     </ClInclude>
@@ -855,9 +816,6 @@
     <ClInclude Include="CMemoryFile.h">
       <Filter>Irrlicht\io</Filter>
     </ClInclude>
-    <ClInclude Include="CMountPointReader.h">
-      <Filter>Irrlicht\io</Filter>
-    </ClInclude>
     <ClInclude Include="CNPKReader.h">
       <Filter>Irrlicht\io</Filter>
     </ClInclude>
@@ -894,22 +852,13 @@
     <ClInclude Include="BuiltInFont.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
-    <ClInclude Include="CDefaultGUIElementFactory.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
     <ClInclude Include="CGUIButton.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
     <ClInclude Include="CGUICheckbox.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
-    <ClInclude Include="CGUIColorSelectDialog.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
     <ClInclude Include="CGUIComboBox.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIContextMenu.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
     <ClInclude Include="CGUIEditBox.h">
@@ -930,34 +879,13 @@
     <ClInclude Include="CGUIImageList.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
-    <ClInclude Include="CGUIInOutFader.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
     <ClInclude Include="CGUIListBox.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIMenu.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIMeshViewer.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIMessageBox.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIModalScreen.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIProfiler.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
     <ClInclude Include="CGUIScrollBar.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
     <ClInclude Include="CGUISkin.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUISpinBox.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
     <ClInclude Include="CGUISpriteBank.h">
@@ -969,30 +897,14 @@
     <ClInclude Include="CGUITabControl.h">
       <Filter>Irrlicht\gui</Filter>
     </ClInclude>
-    <ClInclude Include="CGUITable.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIToolBar.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUITreeView.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
-    <ClInclude Include="CGUIWindow.h">
-      <Filter>Irrlicht\gui</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\IAnimatedMeshMD3.h">
       <Filter>include\scene</Filter>
     </ClInclude>
-    <ClInclude Include="resource.h" />
     <ClInclude Include="..\..\include\ISceneLoader.h">
       <Filter>include\scene</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\EDriverFeatures.h">
       <Filter>include\video</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\include\IRandomizer.h">
-      <Filter>include</Filter>
     </ClInclude>
     <ClInclude Include="..\..\include\EMaterialFlags.h">
       <Filter>include\video</Filter>
@@ -1099,9 +1011,6 @@
     <ClInclude Include="..\..\include\IImageWriter.h">
       <Filter>include\video</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\include\IGUITable.h">
-      <Filter>include\gui</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\include\IFileArchive.h">
       <Filter>include\io</Filter>
     </ClInclude>
@@ -1149,9 +1058,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CDefaultSceneNodeAnimatorFactory.cpp">
-      <Filter>Irrlicht\scene</Filter>
-    </ClCompile>
-    <ClCompile Include="CDefaultSceneNodeFactory.cpp">
       <Filter>Irrlicht\scene</Filter>
     </ClCompile>
     <ClCompile Include="CGeometryCreator.cpp">
@@ -1409,9 +1315,6 @@
     <ClCompile Include="CMemoryFile.cpp">
       <Filter>Irrlicht\io</Filter>
     </ClCompile>
-    <ClCompile Include="CMountPointReader.cpp">
-      <Filter>Irrlicht\io</Filter>
-    </ClCompile>
     <ClCompile Include="CNPKReader.cpp">
       <Filter>Irrlicht\io</Filter>
     </ClCompile>
@@ -1442,22 +1345,13 @@
     <ClCompile Include="irrXML.cpp">
       <Filter>Irrlicht\io</Filter>
     </ClCompile>
-    <ClCompile Include="CDefaultGUIElementFactory.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
     <ClCompile Include="CGUIButton.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="CGUICheckbox.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
-    <ClCompile Include="CGUIColorSelectDialog.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
     <ClCompile Include="CGUIComboBox.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIContextMenu.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="CGUIEditBox.cpp">
@@ -1478,34 +1372,13 @@
     <ClCompile Include="CGUIImageList.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
-    <ClCompile Include="CGUIInOutFader.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
     <ClCompile Include="CGUIListBox.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIMenu.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIMeshViewer.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIMessageBox.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIModalScreen.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIProfiler.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="CGUIScrollBar.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="CGUISkin.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUISpinBox.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="CGUISpriteBank.cpp">
@@ -1515,18 +1388,6 @@
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="CGUITabControl.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUITable.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIToolBar.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUITreeView.cpp">
-      <Filter>Irrlicht\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="CGUIWindow.cpp">
       <Filter>Irrlicht\gui</Filter>
     </ClCompile>
     <ClCompile Include="COpenGLCacheHandler.cpp">

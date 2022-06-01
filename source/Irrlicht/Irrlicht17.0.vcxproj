@@ -617,7 +617,6 @@
     <ClInclude Include="..\..\include\IEventReceiver.h" />
     <ClInclude Include="..\..\include\IFileArchive.h" />
     <ClInclude Include="..\..\include\IGUIFontBitmap.h" />
-    <ClInclude Include="..\..\include\IGUITable.h" />
     <ClInclude Include="..\..\include\IImageWriter.h" />
     <ClInclude Include="..\..\include\IIndexBuffer.h" />
     <ClInclude Include="..\..\include\ILightManager.h" />
@@ -626,7 +625,6 @@
     <ClInclude Include="..\..\include\ILogger.h" />
     <ClInclude Include="..\..\include\IMemoryReadFile.h" />
     <ClInclude Include="..\..\include\IOSOperator.h" />
-    <ClInclude Include="..\..\include\IRandomizer.h" />
     <ClInclude Include="..\..\include\IReferenceCounted.h" />
     <ClInclude Include="..\..\include\IRenderTarget.h" />
     <ClInclude Include="..\..\include\IrrCompileConfig.h" />
@@ -655,7 +653,6 @@
     <ClInclude Include="..\..\include\S3DVertex.h" />
     <ClInclude Include="..\..\include\SColor.h" />
     <ClInclude Include="..\..\include\SExposedVideoData.h" />
-    <ClInclude Include="..\..\include\SLight.h" />
     <ClInclude Include="..\..\include\SMaterial.h" />
     <ClInclude Include="..\..\include\SMaterialLayer.h" />
     <ClInclude Include="..\..\include\aabbox3d.h" />
@@ -740,7 +737,6 @@
     <ClInclude Include="..\..\include\ISceneNodeAnimatorCameraMaya.h" />
     <ClInclude Include="..\..\include\ISceneNodeAnimatorCollisionResponse.h" />
     <ClInclude Include="..\..\include\ISceneNodeAnimatorFactory.h" />
-    <ClInclude Include="..\..\include\ISceneNodeFactory.h" />
     <ClInclude Include="..\..\include\IShadowVolumeSceneNode.h" />
     <ClInclude Include="..\..\include\ISkinnedMesh.h" />
     <ClInclude Include="..\..\include\ITerrainSceneNode.h" />
@@ -758,37 +754,27 @@
     <ClInclude Include="..\..\include\SViewFrustum.h" />
     <ClInclude Include="..\..\include\EGUIAlignment.h" />
     <ClInclude Include="..\..\include\EGUIElementTypes.h" />
-    <ClInclude Include="..\..\include\EMessageBoxFlags.h" />
     <ClInclude Include="..\..\include\EFocusFlags.h" />
     <ClInclude Include="..\..\include\ICursorControl.h" />
     <ClInclude Include="..\..\include\IGUIButton.h" />
     <ClInclude Include="..\..\include\IGUICheckbox.h" />
     <ClInclude Include="..\..\include\IGUIComboBox.h" />
-    <ClInclude Include="..\..\include\IGUIContextMenu.h" />
     <ClInclude Include="..\..\include\IGUIEditBox.h" />
     <ClInclude Include="..\..\include\IGUIElement.h" />
-    <ClInclude Include="..\..\include\IGUIElementFactory.h" />
     <ClInclude Include="..\..\include\IGUIEnvironment.h" />
     <ClInclude Include="..\..\include\IGUIFileOpenDialog.h" />
     <ClInclude Include="..\..\include\IGUIFont.h" />
     <ClInclude Include="..\..\include\IGUIImage.h" />
     <ClInclude Include="..\..\include\IGUIImageList.h" />
-    <ClInclude Include="..\..\include\IGUIInOutFader.h" />
     <ClInclude Include="..\..\include\IGUIListBox.h" />
-    <ClInclude Include="..\..\include\IGUIMeshViewer.h" />
-    <ClInclude Include="..\..\include\IGUIProfiler.h" />
     <ClInclude Include="..\..\include\IGUIScrollBar.h" />
     <ClInclude Include="..\..\include\IGUISkin.h" />
-    <ClInclude Include="..\..\include\IGUISpinBox.h" />
     <ClInclude Include="..\..\include\IGUISpriteBank.h" />
     <ClInclude Include="..\..\include\IGUIStaticText.h" />
     <ClInclude Include="..\..\include\IGUITabControl.h" />
     <ClInclude Include="..\..\include\IGUIToolbar.h" />
-    <ClInclude Include="..\..\include\IGUITreeView.h" />
-    <ClInclude Include="..\..\include\IGUIWindow.h" />
     <ClInclude Include="CBlit.h" />
     <ClInclude Include="CBufferRenderNode.h" />
-    <ClInclude Include="CDefaultSceneNodeFactory.h" />
     <ClInclude Include="CGeometryCreator.h" />
     <ClInclude Include="CGLXManager.h" />
     <ClInclude Include="CMeshCache.h" />
@@ -834,8 +820,6 @@
     <ClInclude Include="CTerrainTriangleSelector.h" />
     <ClInclude Include="CTriangleBBSelector.h" />
     <ClInclude Include="CTriangleSelector.h" />
-    <ClInclude Include="IZBuffer.h" />
-    <ClInclude Include="resource.h" />
     <ClInclude Include="SB3DStructs.h" />
     <ClInclude Include="CColorConverter.h" />
     <ClInclude Include="CFPSCounter.h" />
@@ -875,7 +859,6 @@
     <ClInclude Include="CZipReader.h" />
     <ClInclude Include="IAttribute.h" />
     <ClInclude Include="BuiltInFont.h" />
-    <ClInclude Include="CDefaultGUIElementFactory.h" />
     <ClInclude Include="CGUIButton.h" />
     <ClInclude Include="CGUICheckbox.h" />
     <ClInclude Include="CGUIComboBox.h" />
@@ -886,7 +869,6 @@
     <ClInclude Include="CGUIImage.h" />
     <ClInclude Include="CGUIImageList.h" />
     <ClInclude Include="CGUIListBox.h" />
-    <ClInclude Include="CGUIModalScreen.h" />
     <ClInclude Include="CGUIScrollBar.h" />
     <ClInclude Include="CGUISkin.h" />
     <ClInclude Include="CGUISpriteBank.h" />
@@ -898,7 +880,6 @@
     <None Include="..\..\readme.txt" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="CDefaultSceneNodeFactory.cpp" />
     <ClCompile Include="CGeometryCreator.cpp" />
     <ClCompile Include="CGLXManager.cpp" />
     <ClCompile Include="CMeshCache.cpp" />
@@ -966,7 +947,6 @@
     <ClCompile Include="CXMLReader.cpp" />
     <ClCompile Include="CZipReader.cpp" />
     <ClCompile Include="irrXML.cpp" />
-    <ClCompile Include="CDefaultGUIElementFactory.cpp" />
     <ClCompile Include="CGUIButton.cpp" />
     <ClCompile Include="CGUICheckbox.cpp" />
     <ClCompile Include="CGUIComboBox.cpp" />
@@ -977,7 +957,6 @@
     <ClCompile Include="CGUIImage.cpp" />
     <ClCompile Include="CGUIImageList.cpp" />
     <ClCompile Include="CGUIListBox.cpp" />
-    <ClCompile Include="CGUIModalScreen.cpp" />
     <ClCompile Include="CGUIScrollBar.cpp" />
     <ClCompile Include="CGUISkin.cpp" />
     <ClCompile Include="CGUISpriteBank.cpp" />
