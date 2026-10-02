@@ -125,7 +125,10 @@ set(IRRLICHT_SOURCES
 )
 
 if(APPLE)
-	list(APPEND IRRLICHT_SOURCES source/Irrlicht/CMetalDriver.cpp)
+	list(APPEND IRRLICHT_SOURCES
+		source/Irrlicht/CMetalDriver.cpp
+		source/Irrlicht/CMetalDisplayLink.mm
+	)
 endif()
 
 add_library(irrlicht STATIC ${IRRLICHT_SOURCES})

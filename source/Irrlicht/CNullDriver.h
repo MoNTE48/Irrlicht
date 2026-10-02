@@ -511,7 +511,8 @@ namespace video
 		/** Used to notify the driver that the window was resized. */
 		virtual void OnResize(const core::dimension2d<u32>& size) IRR_OVERRIDE;
 
-		//! No precompiled programs, unless the driver has them
+		//! No display pacing and no precompiled programs, unless the driver has them
+		bool paceWithDisplay(f32) IRR_OVERRIDE { return false; }
 		bool addPrecompiledShader(const c8*, const void*, u32, const void*, u32)
 				IRR_OVERRIDE { return false; }
 		bool addPrecompiledShaderLibrary(const void*, u32) IRR_OVERRIDE { return false; }

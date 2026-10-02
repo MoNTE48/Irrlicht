@@ -66,6 +66,23 @@ static constexpr u32 METAL_FOG_INDEX = 29;
 static const c8* const METAL_DRIVER_STAGES[3] = { "vs_fixed3d.metal", "fs_fixed3d.metal",
 		"vs_depth_ndc.metal" };
 
+#if defined(_IRR_OSX_PLATFORM_)
+//! Frames a paused display link lives on before it is invalidated: invalidating under a callback
+//! QuartzCore has already queued for it crashes
+static constexpr u32 METAL_LINK_RETIRE_FRAMES = 3;
+
+//! CMetalDisplayLink.mm: a CAMetalDisplayLink on the layer at fps frames a second, null before
+//! macOS 14
+NS::Object* createDisplayLink(CA::MetalLayer* layer, f32 fps);
+void setDisplayLinkRate(NS::Object* link, f32 fps);
+//! A paused link calls nothing back and holds no drawable; the layer still refuses nextDrawable
+void pauseDisplayLink(NS::Object* link, bool paused);
+//! Runs the main run loop until the link hands over a drawable, at most 50 ms
+void waitForDisplayLink(NS::Object* link);
+//! That drawable, owned by the caller, after the same wait; null if none came
+CA::MetalDrawable* takeDisplayLinkDrawable(NS::Object* link);
+#endif
+
 
 //! Says once per reason what the driver could not do, so a crash report carries it
 static void reportFailure(const c8* what)
@@ -541,6 +558,12 @@ struct CMetalDriver::SImpl : SDriverFrames
 	NS::SharedPtr<MTL::CommandBuffer> Commands;
 	NS::SharedPtr<MTL::RenderCommandEncoder> Encoder;
 	NS::SharedPtr<CA::MetalDrawable> Drawable;
+#if defined(_IRR_OSX_PLATFORM_)
+	//! Hands out the drawables while the display paces frames
+	NS::SharedPtr<NS::Object> DisplayLink;
+	//! Frames left until the paused link is invalidated, 0 while it paces
+	u32 LinkRetiring = 0;
+#endif
 
 #if 0
 	//! Last presented frame, for screenshots
@@ -1384,6 +1407,10 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 	//! system sent meanwhile reaches OnBackground
 	if (!SDLDevice->waitForForeground())
 		return false;
+#if defined(_IRR_OSX_PLATFORM_)
+	if (Impl->LinkRetiring && --Impl->LinkRetiring == 0)
+		Impl->DisplayLink.reset();
+#endif
 	Impl->noteReturn();
 	//! A slot that does not come back means a GPU that stopped
 	if (!waitAwake(Impl->Frames, METAL_SLOT_SECONDS))
@@ -1507,6 +1534,24 @@ void CMetalDriver::endEncoding()
 
 bool CMetalDriver::acquireDrawable()
 {
+#if defined(_IRR_OSX_PLATFORM_)
+	//! While a display link drives the layer, nextDrawable throws: a frame the link gives no
+	//! drawable is skipped
+	if (!Impl->Drawable && Impl->DisplayLink)
+	{
+		if (Impl->LinkRetiring)
+			return false;
+		Impl->Drawable = NS::TransferPtr(takeDisplayLinkDrawable(Impl->DisplayLink.get()));
+		//! A drawable from before a resize does not fit the depth buffer
+		const MTL::Texture* image = Impl->Drawable ? Impl->Drawable->texture() : nullptr;
+		if (!image || !Impl->Depth || image->width() != Impl->Depth->width() ||
+				image->height() != Impl->Depth->height())
+		{
+			Impl->Drawable.reset();
+			return false;
+		}
+	}
+#endif
 	if (!Impl->Drawable)
 	{
 		//! nextDrawable aborts the app on a layer of no size or past the GPU limit, as while the
@@ -2500,6 +2545,43 @@ void CMetalDriver::OnResize(const core::dimension2d<u32>& size)
 	ViewPort = core::recti(0, 0, (s32)size.Width, (s32)size.Height);
 	ActiveViewPort = ViewPort;
 }
+
+
+#if defined(_IRR_OSX_PLATFORM_)
+bool CMetalDriver::paceWithDisplay(f32 fps)
+{
+	//! Called between frames, outside the frame's pool
+	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
+	if (fps <= 0.0f)
+	{
+		if (Impl->DisplayLink && !Impl->LinkRetiring)
+		{
+			pauseDisplayLink(Impl->DisplayLink.get(), true);
+			Impl->LinkRetiring = METAL_LINK_RETIRE_FRAMES;
+		}
+		return false;
+	}
+	if (!Impl->DisplayLink)
+		Impl->DisplayLink = NS::TransferPtr(createDisplayLink(Impl->Layer.get(), fps));
+	else
+	{
+		if (Impl->LinkRetiring)
+		{
+			Impl->LinkRetiring = 0;
+			pauseDisplayLink(Impl->DisplayLink.get(), false);
+		}
+		setDisplayLinkRate(Impl->DisplayLink.get(), fps);
+	}
+	return Impl->DisplayLink.get();
+}
+
+
+void CMetalDriver::waitForDisplay()
+{
+	if (Impl->DisplayLink && !Impl->LinkRetiring)
+		waitForDisplayLink(Impl->DisplayLink.get());
+}
+#endif
 
 
 ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImage* image)

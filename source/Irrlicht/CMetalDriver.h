@@ -58,6 +58,11 @@ public:
 
 	void OnResize(const core::dimension2d<u32>& size) IRR_OVERRIDE;
 
+#if defined(_IRR_OSX_PLATFORM_)
+	bool paceWithDisplay(f32 fps) IRR_OVERRIDE;
+	void waitForDisplay() IRR_OVERRIDE;
+#endif
+
 	ITexture* addRenderTargetTexture(const core::dimension2d<u32>& size,
 			const io::path& name, const ECOLOR_FORMAT format = ECF_UNKNOWN) IRR_OVERRIDE;
 

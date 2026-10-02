@@ -1321,6 +1321,15 @@ namespace video
 		//! Only used by the engine internally.
 		virtual void OnBackground() {}
 
+		//! Paces frames with the display at fps frames a second, 0 stops.
+		//! Only used by the engine internally.
+		/** \return True while the display paces frames. */
+		virtual bool paceWithDisplay(f32 fps) =0;
+
+		//! Waits until the display asks for the next frame it paces.
+		//! Only used by the engine internally.
+		virtual void waitForDisplay() {}
+
 		//! Adds a new material renderer to the video device.
 		/** Use this method to extend the VideoDriver with new material
 		types. To extend the engine using this method do the following:

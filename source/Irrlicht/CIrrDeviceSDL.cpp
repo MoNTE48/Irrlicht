@@ -925,6 +925,15 @@ void CIrrDeviceSDL::createDriver()
 //! runs the device. Returns false if device wants to be deleted
 bool CIrrDeviceSDL::run()
 {
+#if defined(_IRR_OSX_PLATFORM_)
+	// A frame that passes without paceFrames ends the display's pacing
+	if (DisplayRate > 0.0f && !std::exchange(FramePaced, false))
+	{
+		VideoDriver->paceWithDisplay(0.0f);
+		DisplayRate = 0.0f;
+	}
+#endif
+
 	os::Timer::tick();
 
 	if (Close)
@@ -1207,6 +1216,13 @@ bool CIrrDeviceSDL::run()
 		case SDL_EVENT_WINDOW_MOVED:
 			break;
 
+#if defined(_IRR_OSX_PLATFORM_)
+		case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+		case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+			Fullscreen = SDL_event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+			break;
+#endif
+
 		case SDL_EVENT_TEXT_EDITING:
 			irrevent.EventType = irr::EET_SDL_TEXT_EVENT;
 			irrevent.SDLTextEvent.Type = irr::ESDLET_TEXTEDITING;
@@ -1304,9 +1320,20 @@ void CIrrDeviceSDL::sleep(u32 timeMs, bool pauseTimer)
 
 
 #if defined(_IRR_OSX_PLATFORM_)
-//! The device sleeps to a target counted from the last one
+//! Fullscreen waits for the display to ask for the next frame; a window, which macOS queues
+//! ahead of the display anyway, sleeps to a target counted from the last frame
 bool CIrrDeviceSDL::paceFrames(f32 fps)
 {
+	FramePaced = true;
+	const f32 rate = Fullscreen ? fps : 0.0f;
+	if (!core::equals(rate, DisplayRate))
+		DisplayRate = VideoDriver->paceWithDisplay(rate) ? rate : 0.0f;
+	if (DisplayRate > 0.0f)
+	{
+		VideoDriver->waitForDisplay();
+		return true;
+	}
+
 	const u64 frame = (u64)(1000000 / fps);
 	const u64 target = FrameTarget + frame;
 	u64 now = SDL_NS_TO_US(SDL_GetTicksNS());

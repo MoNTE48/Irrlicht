@@ -323,6 +323,12 @@ namespace irr
 		bool Resizable;
 
 #if defined(_IRR_OSX_PLATFORM_)
+		//! The rate the display paces frames at, 0 while the device sleeps them itself
+		f32 DisplayRate = 0.0f;
+		//! Whether paceFrames came since the last run()
+		bool FramePaced = false;
+		//! Whether the window is fullscreen, as its events tell
+		bool Fullscreen = false;
 		//! When the frame the device sleeps for ends, in microseconds
 		u64 FrameTarget = 0;
 #endif

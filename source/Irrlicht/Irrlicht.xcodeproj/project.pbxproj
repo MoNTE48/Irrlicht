@@ -175,6 +175,7 @@
 		AA000C0FFEE0000000000006 /* COGLES2Renderer2D.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734051C18E2E2003F664E /* COGLES2Renderer2D.cpp */; };
 		AF0E61000000000000000100 /* CEGLManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AF0E61000000000000000001 /* CEGLManager.cpp */; };
 		B00105000000000000000001 /* CEGLManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AF0E61000000000000000001 /* CEGLManager.cpp */; };
+		B6D75078F857E02F99C358AD /* CMetalDisplayLink.mm in Sources */ = {isa = PBXBuildFile; fileRef = A639DE1FEFED9F09048E34CE /* CMetalDisplayLink.mm */; };
 		C1E9F7C3BE42AA41BC37BEAF /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 35AD967070B335FE29CCB2F6 /* ImageIO.framework */; };
 		D8D1A91988236C5A5E0C33E8 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 35AD967070B335FE29CCB2F6 /* ImageIO.framework */; };
 /* End PBXBuildFile section */
@@ -553,6 +554,7 @@
 		8495BD2B28C0E591009FCF4D /* CIrrDeviceSDL.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CIrrDeviceSDL.h; sourceTree = "<group>"; };
 		8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CIrrDeviceSDL.cpp; sourceTree = "<group>"; };
 		84A219A4249F823800E189FC /* SOverrideMaterial.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SOverrideMaterial.h; path = ../../include/SOverrideMaterial.h; sourceTree = "<group>"; };
+		A639DE1FEFED9F09048E34CE /* CMetalDisplayLink.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = CMetalDisplayLink.mm; sourceTree = "<group>"; };
 		AF0E61000000000000000001 /* CEGLManager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CEGLManager.cpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -1166,6 +1168,7 @@
 		6A1BF5A8306ABFA500D17930 /* Metal */ = {
 			isa = PBXGroup;
 			children = (
+				A639DE1FEFED9F09048E34CE /* CMetalDisplayLink.mm */,
 				6A1BF5A3306ABFA500D17930 /* CMetalDriver.cpp */,
 			);
 			name = Metal;
@@ -1263,6 +1266,7 @@
 				AF0E61000000000000000100 /* CEGLManager.cpp in Sources */,
 				AA000C0FFEE0000000000000 /* COGLES2Driver.cpp in Sources */,
 				6A1BF5A4306ABFA500D17930 /* CMetalDriver.cpp in Sources */,
+				B6D75078F857E02F99C358AD /* CMetalDisplayLink.mm in Sources */,
 				6A1BF596306ABFA500D17930 /* COpenGLCacheHandler.cpp in Sources */,
 				6A1BF598306ABFA500D17930 /* COpenGLDriver.cpp in Sources */,
 				6A1BF59A306ABFA500D17930 /* COpenGLExtensionHandler.cpp in Sources */,
