@@ -943,6 +943,7 @@
 		5E34C7A71B7F506300F212E8 /* video */ = {
 			isa = PBXGroup;
 			children = (
+				6A1BF5A8306ABFA500D17930 /* Metal */,
 				5E34C95B1B7F693800F212E8 /* Null */,
 				5E5733EB1C18E29B003F664E /* OpenGL ES2.x */,
 				5E79088B1C10ED5000DFE7FE /* OpenGL Core */,
@@ -1126,7 +1127,6 @@
 			children = (
 				5E5733F81C18E2E2003F664E /* COGLES2Common.h */,
 				5E5733F91C18E2E2003F664E /* COGLES2Driver.cpp */,
-				6A1BF5A3306ABFA500D17930 /* CMetalDriver.cpp */,
 				AF0E61000000000000000001 /* CEGLManager.cpp */,
 				5E5733FA1C18E2E2003F664E /* COGLES2Driver.h */,
 				5E5733FB1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp */,
@@ -1161,6 +1161,14 @@
 				6A1BF59F306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp */,
 			);
 			name = "OpenGL Core";
+			sourceTree = "<group>";
+		};
+		6A1BF5A8306ABFA500D17930 /* Metal */ = {
+			isa = PBXGroup;
+			children = (
+				6A1BF5A3306ABFA500D17930 /* CMetalDriver.cpp */,
+			);
+			name = Metal;
 			sourceTree = "<group>";
 		};
 		6A1BF5A9306ABFA500D17930 /* Vulkan */ = {

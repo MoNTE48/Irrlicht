@@ -96,6 +96,9 @@
 #define _IRR_COMPILE_WITH_IOS_BUILTIN_MAIN_
 #endif
 #define NO_IRR_COMPILE_WITH_OPENGL_
+// Metal is the only driver on iOS; ANGLE stays for comparison builds
+#define NO_IRR_COMPILE_WITH_ANGLE_
+#define NO_IRR_COMPILE_WITH_OGLES2_
 #else
 #define _IRR_OSX_PLATFORM_
 #if !defined(_IRR_COMPILE_WITH_SDL_DEVICE_)
