@@ -151,6 +151,14 @@ static const c8* const VULKAN_FIXED_FRAGMENT = "CDriverCommon.frag.spv";
 static const c8* const VULKAN_DEPTH_CLEAR[2] = { "CDriverCommonDepth.vert.spv",
 		"CDriverCommonDepth.frag.spv" };
 
+//! Vendor IDs of the GPUs the driver tells apart
+enum E_VULKAN_VENDOR
+{
+	EVKV_IMAGINATION = 0x1010, //!< PowerVR
+	EVKV_ARM = 0x13b5, //!< Mali, Immortalis
+	EVKV_QUALCOMM = 0x5143 //!< Adreno
+};
+
 
 //! A buffer with its memory, mapped for its whole life
 struct SVulkanBuffer
@@ -798,6 +806,8 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	}
 
 	VkCommandBuffer commands() const { return Slots[RingIndex].Commands; }
+
+	bool isVendor(E_VULKAN_VENDOR vendor) const { return Properties.vendorID == (u32)vendor; }
 };
 
 
@@ -2384,14 +2394,14 @@ static VkFormat surfaceFormat(CVulkanDriver::SImpl* impl)
 static bool qualcommBefore(const CVulkanDriver::SImpl* impl, u32 minor, u32 patch)
 {
 	const u32 version = impl->Properties.driverVersion;
-	return impl->Properties.vendorID == 0x5143 &&
+	return impl->isVendor(EVKV_QUALCOMM) &&
 			(!(version & 0x80000000) || (version & 0x3fffff) < (minor << 12 | patch));
 }
 
 
 static bool isGE8300OrGE8322(const CVulkanDriver::SImpl* impl)
 {
-	return impl->Properties.vendorID == 0x1010 && (strstr(impl->Properties.deviceName, "GE8300") ||
+	return impl->isVendor(EVKV_IMAGINATION) && (strstr(impl->Properties.deviceName, "GE8300") ||
 			strstr(impl->Properties.deviceName, "GE8322"));
 }
 
@@ -2841,7 +2851,7 @@ bool CVulkanDriver::genericDriverInit()
 
 	//! Mali with index-driven vertex shading fetches positions apart from the rest
 	const c8* gpu = impl->Properties.deviceName;
-	impl->Meshes.SplitPositions = impl->Properties.vendorID == 0x13b5 &&
+	impl->Meshes.SplitPositions = impl->isVendor(EVKV_ARM) &&
 			(!strncmp(gpu, "Mali-G", 6) || !strncmp(gpu, "Immortalis-G", 12));
 
 	impl->Vk.vkGetPhysicalDeviceMemoryProperties(impl->Gpu, &impl->Memory);
@@ -2891,7 +2901,7 @@ bool CVulkanDriver::genericDriverInit()
 		extensions.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
 	}
 	//! Mali: stale dynamic cull mode before r52 (Arm 3809538), more device losses on r54
-	impl->DynamicCull = impl->Use13 && (impl->Properties.vendorID != 0x13b5 ||
+	impl->DynamicCull = impl->Use13 && (!impl->isVendor(EVKV_ARM) ||
 			impl->Properties.driverVersion >= VK_MAKE_API_VERSION(0, 55, 0, 0));
 	//! Both features are there wherever their version or extension is
 	VkPhysicalDeviceVulkan13Features features13 = {};
@@ -3152,9 +3162,9 @@ bool CVulkanDriver::genericDriverInit()
 	//! The driver version as its maker writes it: rXpY of Arm, a build number of Imagination
 	const u32 build = impl->Properties.driverVersion;
 	char driverName[32];
-	if (impl->Properties.vendorID == 0x13b5)
+	if (impl->isVendor(EVKV_ARM))
 		snprintf(driverName, sizeof(driverName), "r%up%u", build >> 22, build >> 12 & 0x3ff);
-	else if (impl->Properties.vendorID == 0x1010)
+	else if (impl->isVendor(EVKV_IMAGINATION))
 		snprintf(driverName, sizeof(driverName), "%u", build);
 	else
 		snprintf(driverName, sizeof(driverName), "%u.%u.%u", build >> 22, build >> 12 & 0x3ff,
@@ -4547,12 +4557,15 @@ void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 	clears[1].clearValue.depthStencil = { depth, 0 };
 	const u32 first = (flag & ECBF_COLOR) ? 0 : 1;
 	const VkClearRect whole = { { {}, impl->TargetExtent }, 0, 1 };
-	if (!(first && impl->Clear.Modules[0] && impl->Clear.Modules[1] && drawDepthClear(impl, depth)))
+	const bool drawn = first && impl->Clear.Modules[0] && impl->Clear.Modules[1] &&
+			drawDepthClear(impl, depth);
+	if (!drawn)
 		impl->Vk.vkCmdClearAttachments(impl->commands(), ((flag & ECBF_DEPTH) ? 2 : 1) - first,
 				clears + first, 1, &whole);
 
-	//! Qualcomm loses the bound buffers over a clear: everything binds again
-	impl->forgetBindings();
+	//! Mali keeps the bindings over a clear, others may not (Skia); the triangle binds its own
+	if (drawn || !impl->isVendor(EVKV_ARM))
+		impl->forgetBindings();
 	setViewPort(ViewPort);
 }
 
