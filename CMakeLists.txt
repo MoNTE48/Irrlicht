@@ -128,6 +128,7 @@ if(APPLE)
 	list(APPEND IRRLICHT_SOURCES
 		source/Irrlicht/CMetalDriver.cpp
 		source/Irrlicht/CMetalDisplayLink.mm
+		source/Irrlicht/CIrrDeviceSDLiOS.mm
 	)
 endif()
 

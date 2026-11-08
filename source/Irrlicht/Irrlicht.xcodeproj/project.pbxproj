@@ -166,6 +166,7 @@
 		84295DF02D6A7D6E00B6C388 /* mz_crypt_apple.c in Sources */ = {isa = PBXBuildFile; fileRef = 84295DEE2D6A7D6E00B6C388 /* mz_crypt_apple.c */; };
 		8495BD2E28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */; };
 		8495BD2F28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */; };
+		C1D05DA7E10500000000A002 /* CIrrDeviceSDLiOS.mm in Sources */ = {isa = PBXBuildFile; fileRef = C1D05DA7E10500000000A001 /* CIrrDeviceSDLiOS.mm */; };
 		AA000C0FFEE0000000000000 /* COGLES2Driver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733F91C18E2E2003F664E /* COGLES2Driver.cpp */; };
 		AA000C0FFEE0000000000001 /* COGLES2ExtensionHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FB1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp */; };
 		AA000C0FFEE0000000000002 /* COGLES2FixedPipelineRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FD1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp */; };
@@ -553,6 +554,7 @@
 		8493BC03249DED3F0092813E /* IMemoryReadFile.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = IMemoryReadFile.h; path = ../../include/IMemoryReadFile.h; sourceTree = "<group>"; };
 		8495BD2B28C0E591009FCF4D /* CIrrDeviceSDL.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CIrrDeviceSDL.h; sourceTree = "<group>"; };
 		8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CIrrDeviceSDL.cpp; sourceTree = "<group>"; };
+		C1D05DA7E10500000000A001 /* CIrrDeviceSDLiOS.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = CIrrDeviceSDLiOS.mm; sourceTree = "<group>"; };
 		84A219A4249F823800E189FC /* SOverrideMaterial.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SOverrideMaterial.h; path = ../../include/SOverrideMaterial.h; sourceTree = "<group>"; };
 		A639DE1FEFED9F09048E34CE /* CMetalDisplayLink.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; path = CMetalDisplayLink.mm; sourceTree = "<group>"; };
 		AF0E61000000000000000001 /* CEGLManager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = CEGLManager.cpp; sourceTree = "<group>"; };
@@ -980,6 +982,7 @@
 			children = (
 				8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */,
 				8495BD2B28C0E591009FCF4D /* CIrrDeviceSDL.h */,
+				C1D05DA7E10500000000A001 /* CIrrDeviceSDLiOS.mm */,
 				5E34C80D1B7F52AC00F212E8 /* CIrrDeviceStub.cpp */,
 				5E34C80E1B7F52AC00F212E8 /* CIrrDeviceStub.h */,
 			);
@@ -1375,6 +1378,7 @@
 				5E5732C01C18E212003F664E /* CGUIListBox.cpp in Sources */,
 				5E5732C41C18E212003F664E /* CGUIModalScreen.cpp in Sources */,
 				8495BD2F28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */,
+				C1D05DA7E10500000000A002 /* CIrrDeviceSDLiOS.mm in Sources */,
 				5E5732C61C18E212003F664E /* CGUIScrollBar.cpp in Sources */,
 				5E5732C71C18E212003F664E /* CGUISkin.cpp in Sources */,
 				5E5732C91C18E212003F664E /* CGUISpriteBank.cpp in Sources */,

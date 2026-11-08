@@ -278,8 +278,41 @@ static bool createsOwnMetalView(video::E_DRIVER_TYPE driverType)
 #endif
 }
 
+#if defined(_IRR_IOS_PLATFORM_)
+//! CIrrDeviceSDLiOS.mm: UIKit's state of the app, 0 active, 1 inactive, 2 in the background
+long getApplicationState();
+
+//! The state moves only with the events the main thread takes in
+static long appState()
+{
+	return SDL_IsMainThread() ? getApplicationState() : 0;
+}
+
+
+//! An app the system starts in the background, as for a notification, makes its window and
+//! driver once it is opened: the compiler of iOS 18 may not answer it before. The events go on
+//! meanwhile, so the notification is handled and the app may sleep
+static void waitUntilOpened()
+{
+	if (appState() != 2)
+		return;
+	while (appState() == 2)
+	{
+		SDL_PumpEvents();
+		SDL_Delay(100);
+	}
+	//! The opening ends once the app is active, which an overlay may hold off for long
+	for (u32 i = 0; i < 10 && appState() != 0; ++i)
+	{
+		SDL_PumpEvents();
+		SDL_Delay(100);
+	}
+}
+#endif
+
+
 //! SDL calls this on the thread that pumps the system events, the game's: within run(),
-//! a driver's beginScene or the making of the window
+//! a driver's beginScene, the making of the window or the wait for the app to be opened
 bool SDLCALL CIrrDeviceSDL::onAppEvent(void* user, SDL_Event* event)
 {
 	CIrrDeviceSDL* device = static_cast<CIrrDeviceSDL*>(user);
@@ -379,6 +412,9 @@ CIrrDeviceSDL::CIrrDeviceSDL(const SIrrlichtCreationParameters& param)
 
 	if (CreationParams.DriverType != video::EDT_NULL)
 	{
+#if defined(_IRR_IOS_PLATFORM_)
+		waitUntilOpened();
+#endif
 #if 0
 		int num_sensors = 0;
 		SDL_SensorID* sensors = SDL_GetSensors(&num_sensors);
