@@ -193,6 +193,10 @@ namespace video
 		\return False if failed and true if succeeded. */
 		virtual bool endScene() = 0;
 
+		//! Sends the frame to the GPU before endScene, which then only presents it; nothing may be
+		//! drawn in between. False if the driver sends the frame only with endScene
+		virtual bool submitScene() { return false; }
+
 		//! Queries the features of the driver.
 		/** Returns true if a feature is available
 		\param feature Feature to query.

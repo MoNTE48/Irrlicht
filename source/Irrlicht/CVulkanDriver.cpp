@@ -3825,6 +3825,22 @@ bool CVulkanDriver::endScene()
 }
 
 
+bool CVulkanDriver::submitScene()
+{
+	SImpl* impl = Impl;
+	if (!impl->Started || impl->Submitted)
+		return false;
+	closePasses();
+	//! A frame that failed to go is not sent again: endScene then presents nothing
+	if (!submitFrame(impl))
+	{
+		impl->Started = false;
+		return false;
+	}
+	return true;
+}
+
+
 static bool submitFrame(CVulkanDriver::SImpl* impl)
 {
 	endEncoding(impl);

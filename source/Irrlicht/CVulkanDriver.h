@@ -41,6 +41,7 @@ public:
 			u8 clearStencil = 0, const SExposedVideoData& videoData = SExposedVideoData(),
 			core::rect<s32>* sourceRect = nullptr) IRR_OVERRIDE;
 	bool endScene() IRR_OVERRIDE;
+	bool submitScene() IRR_OVERRIDE;
 
 	void setMaterial(const SMaterial& material) IRR_OVERRIDE;
 	bool queryFeature(E_VIDEO_DRIVER_FEATURE feature) const IRR_OVERRIDE;
