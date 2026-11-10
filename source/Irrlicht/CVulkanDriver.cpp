@@ -684,6 +684,8 @@ struct CVulkanDriver::SImpl : SDriverFrames
 		VkSemaphore ImageReady = VK_NULL_HANDLE;
 	};
 	SSlot Slots[VULKAN_FRAMES_IN_FLIGHT];
+	//! The indices of DRIVER_QUAD_ORDER_QUADS quads, for 2D batches and meshes of quads
+	SVulkanBuffer QuadOrder;
 	//! Timestamps at the start and end of each slot's frame, whether the slot's last submitted
 	//! frame wrote them, and the GPU time of the last frame read back and of the recent ones
 	VkQueryPool Timestamps = VK_NULL_HANDLE;
@@ -810,9 +812,6 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	//! Changes whenever a material's textures may have changed
 	u64 MaterialCounter = 0;
 
-	//! 2D quad indices, reused between draws
-	core::array<u16> QuadOrder;
-
 	void forgetBindings()
 	{
 		BoundPipeline = VK_NULL_HANDLE;
@@ -883,7 +882,7 @@ static std::string bufferFailure(CVulkanDriver::SImpl* impl, u32 bytes, VkBuffer
 	const c8* use = (usage & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) ? "a ring block of the frame" :
 			(usage & VK_BUFFER_USAGE_TRANSFER_SRC_BIT) ? "an arena of meshes and textures" :
 			(usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ? "a mesh of its own" :
-			"a readback";
+			(usage & VK_BUFFER_USAGE_INDEX_BUFFER_BIT) ? "the indices of quads" : "a readback";
 	char text[192];
 	s32 length = snprintf(text, sizeof(text), "%u KB for %s", bytes >> 10, use);
 	if (type >= 0 && length > 0 && length < (s32)sizeof(text))
@@ -2693,6 +2692,7 @@ CVulkanDriver::~CVulkanDriver()
 			destroyBuffer(impl, arena->Buffer);
 			delete arena;
 		}
+		destroyBuffer(impl, impl->QuadOrder);
 
 		for (VkShaderModule module : impl->StageModules)
 			destroyIfMade(impl->Device, impl->Vk.vkDestroyShaderModule, module);
@@ -3113,6 +3113,13 @@ bool CVulkanDriver::genericDriverInit()
 	VkPipelineCacheCreateInfo cache = {};
 	cache.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 	impl->Vk.vkCreatePipelineCache(impl->Device, &cache, nullptr, &impl->Cache);
+
+	if (createBuffer(impl, DRIVER_QUAD_ORDER_QUADS * 6 * sizeof(u16),
+			VK_BUFFER_USAGE_INDEX_BUFFER_BIT, impl->QuadOrder))
+	{
+		fillQuadOrder((u16*)impl->QuadOrder.Mapped);
+		impl->Meshes.QuadOrder = true;
+	}
 
 	if (impl->TimestampBits)
 	{
@@ -4159,10 +4166,19 @@ void CVulkanDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 		if (bound != layout)
 			return;
 	}
+	const u32 width = link->IndexType == EIT_32BIT ? 4 : 2;
+	//! Indices that change between draws go through the frame's ring
+	std::pair<VkBuffer, u32> indices = {};
+	if (link->Streamed)
+		indices = stageInto(impl, link->MeshBuffer->getIndices(), link->IndexCount * width);
+	else
+		indices.first = link->Quads ? impl->QuadOrder.Buffer : link->Indices->Buffer;
+	if (!indices.first)
+		return;
 	link->DrawnAt = impl->FrameCounter;
 	//! Split or unaligned chunks bind at their offset, others bind the arena at 0
 	const u32 stride = getVertexPitchFromType(link->VertexType);
-	const u32 width = link->IndexType == EIT_32BIT ? 4 : 2;
+	//! Quads take the shared indices from their start
 	const u32 firstIndex = link->IndexPool ?
 			(link->IndexPool->Range.Base + link->IndexOffset) / width : 0;
 	const u32 at = link->VertexPool ?
@@ -4177,7 +4193,7 @@ void CVulkanDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 	const bool atChunk = !split && at % stride;
 	if (!split)
 		bindVertices(impl, link->Vertices->Buffer, atChunk ? at : 0);
-	bindIndices(impl, link->Indices->Buffer, 0, link->IndexType);
+	bindIndices(impl, indices.first, indices.second, link->IndexType);
 	countDraw(impl, link->VertexCount);
 	impl->Vk.vkCmdDrawIndexed(impl->commands(), link->IndexCount, 1, firstIndex,
 			split || atChunk ? 0 : (s32)(at / stride), 0);
@@ -4296,15 +4312,8 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 	if (scissor.getWidth() <= 0 || scissor.getHeight() <= 0)
 		return;
 
-	//! Quad indices up to the 16 bit limit; longer runs are batched
-	core::array<u16>& order = impl->QuadOrder;
-	const u32 batch = core::min_(count, 65536u / 4);
-	while (order.size() < batch * 6)
-	{
-		const u16 base = (u16)((order.size() / 6) * 4);
-		order.push_back(base); order.push_back(base + 1); order.push_back(base + 2);
-		order.push_back(base); order.push_back(base + 2); order.push_back(base + 3);
-	}
+	//! More quads than the shared indices cover go in batches
+	const u32 batch = core::min_(count, DRIVER_QUAD_ORDER_QUADS);
 
 	const CVulkanTexture* vulkan = static_cast<const CVulkanTexture*>(texture);
 	const bool textured = vulkan != nullptr;
@@ -4329,9 +4338,7 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 				vulkan->nearest());
 	}
 	//! Everything that can fail comes before the scissor narrows, so it is whole for the next draw
-	const u32 indexBytes = batch * 6 * (u32)sizeof(u16);
-	const auto [indexBuffer, indexAt] = stageInto(impl, order.pointer(), indexBytes, 4, true);
-	if (!indexBuffer || !bindTextures(impl, textures) || !bind2DState())
+	if (!impl->QuadOrder.Buffer || !bindTextures(impl, textures) || !bind2DState())
 		return;
 
 	setScissor(impl, scissor);
@@ -4344,7 +4351,7 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 		if (!vertexBuffer)
 			break;
 		bindVertices(impl, vertexBuffer, vertexAt);
-		bindIndices(impl, indexBuffer, indexAt, EIT_16BIT);
+		bindIndices(impl, impl->QuadOrder.Buffer, 0, EIT_16BIT);
 		countDraw(impl, run * 4);
 		impl->Vk.vkCmdDrawIndexed(impl->commands(), run * 6, 1, 0, 0, 0);
 	}

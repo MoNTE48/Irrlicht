@@ -186,14 +186,96 @@ inline u32 sharedSizeFor(u32 bytes)
 			bytes) - std::begin(DRIVER_SHARED_SIZES));
 }
 
-inline void splitPositions(u8* to, const u8* from, u32 count, u32 stride)
+//! Positions first, then the rest of each vertex, of a length known to the compiler
+template <u32 Rest>
+void splitVertices(u8* __restrict to, const u8* __restrict from, u32 count)
 {
 	u8* rest = to + count * 12;
-	for (u32 i = 0; i < count; ++i, from += stride)
+	for (u32 i = 0; i < count; ++i, from += 12 + Rest)
 	{
 		memcpy(to + i * 12, from, 12);
-		memcpy(rest + i * (stride - 12), from + 12, stride - 12);
+		memcpy(rest + i * Rest, from + 12, Rest);
 	}
+}
+
+inline void splitPositions(u8* to, const u8* from, u32 count, u32 stride)
+{
+	(stride == 36 ? splitVertices<24> : stride == 44 ? splitVertices<32> :
+			stride == 60 ? splitVertices<48> :
+			splitVertices<sizeof(S3DVertexPacked) - 12>)(to, from, count);
+}
+
+
+//! The driver's shared indices of quads, 4 vertices in a row each: 0 1 2, 2 3 0; they stop
+//! short of 65535, which restarts a primitive on Metal
+static constexpr u32 DRIVER_QUAD_ORDER_QUADS = 65535 / 4;
+
+inline void fillQuadOrder(u16* order)
+{
+	for (u32 base = 0; base < DRIVER_QUAD_ORDER_QUADS * 4; base += 4, order += 6)
+	{
+		order[0] = (u16)base; order[1] = (u16)(base + 1); order[2] = (u16)(base + 2);
+		order[3] = (u16)(base + 2); order[4] = (u16)(base + 3); order[5] = (u16)base;
+	}
+}
+
+//! Whether indices draw quads of 4 vertices in a row, each split along either diagonal:
+//! 0 1 2, 2 3 0 or 0 1 3, 2 3 1
+inline bool drawsQuadsInARow(const u16* indices, u32 indexCount, u32 vertexCount)
+{
+	if (!vertexCount || vertexCount % 4 || vertexCount > DRIVER_QUAD_ORDER_QUADS * 4 ||
+			indexCount != vertexCount / 4 * 6)
+		return false;
+	for (u32 base = 0; base < vertexCount; base += 4, indices += 6)
+	{
+		const u32 other = indices[2] == base + 3 ? 1 : 0;
+		if (indices[0] != base || indices[1] != base + 1 || indices[2] != base + 2 + other ||
+				indices[3] != base + 2 || indices[4] != base + 3 || indices[5] != base + other)
+			return false;
+	}
+	return true;
+}
+
+//! Quads as copyQuads lays them, positions apart
+template <u32 Rest>
+void splitQuads(u8* __restrict to, const u8* __restrict from, u32 count, const u16* indices)
+{
+	u8* rest = to + count * 12;
+	for (u32 base = 0; base < count; base += 4, indices += 6, from += 4 * (12 + Rest))
+	{
+		const u32 first = indices[2] == base + 3 ? 1 : 0;
+		for (u32 i = 0; i < 4; ++i)
+		{
+			const u8* vertex = from + (i + first) % 4 * (12 + Rest);
+			memcpy(to + (base + i) * 12, vertex, 12);
+			memcpy(rest + (base + i) * Rest, vertex + 12, Rest);
+		}
+	}
+}
+
+//! Writes quads' vertices for the shared order: a quad split along its other diagonal starts
+//! from its second vertex, which gives the same 2 triangles; apart writes the positions first
+inline void copyQuads(u8* to, const u8* from, u32 count, u32 stride, const u16* indices,
+		bool apart)
+{
+	if (apart)
+		return (stride == 36 ? splitQuads<24> : stride == 44 ? splitQuads<32> :
+				stride == 60 ? splitQuads<48> :
+				splitQuads<sizeof(S3DVertexPacked) - 12>)(to, from, count, indices);
+	//! Where the quads not copied yet start: those that stay as they are go in one piece
+	u32 kept = 0;
+	for (u32 base = 0; base < count; base += 4, indices += 6)
+	{
+		if (indices[2] == base + 3)
+		{
+			const u8* quad = from + base * stride;
+			memcpy(to + kept * stride, from + kept * stride, (base - kept) * stride);
+			memcpy(to + base * stride, quad + stride, 3 * stride);
+			memcpy(to + (base + 3) * stride, quad, stride);
+			kept = base + 4;
+		}
+	}
+	memcpy(to + kept * stride, from + kept * stride, (count - kept) * stride);
 }
 
 
@@ -253,6 +335,10 @@ public:
 		E_VERTEX_TYPE VertexType = EVT_STANDARD;
 		E_INDEX_TYPE IndexType = EIT_16BIT;
 		bool Shared = false;
+		//! Quads the driver draws with its shared indices: the link holds none
+		bool Quads = false;
+		//! Indices that change between draws: the link holds none, each draw sends the buffer's
+		bool Streamed = false;
 	};
 
 	~CDriverMeshBuffers()
@@ -267,8 +353,10 @@ public:
 		const scene::IMeshBuffer* mb = link->MeshBuffer;
 		if (!mb)
 			return false;
+		const bool sameVertices = link->Vertices &&
+				link->ChangedID_Vertex == mb->getChangedID_Vertex();
 		//! Up to date while the change counters match; a buffer without its data keeps what the GPU has
-		if (link->Vertices && (link->Pinned || (link->ChangedID_Vertex == mb->getChangedID_Vertex() &&
+		if (link->Vertices && !link->Streamed && (link->Pinned || (sameVertices &&
 				link->ChangedID_Index == mb->getChangedID_Index())))
 			return true;
 
@@ -282,6 +370,25 @@ public:
 		const u32 stride = getVertexPitchFromType(mb->getVertexType());
 		const u32 vertexBytes = vertexCount * stride;
 		const u32 indexBytes = indexCount * (mb->getIndexType() == EIT_32BIT ? 4 : 2);
+		//! Indices that changed alone are taken to change with every draw: the vertices stay
+		if (sameVertices && link->VertexCount == vertexCount)
+		{
+			//! Quads go back to the order their indices know
+			if (link->Quads && !put(link->VertexPool, link->Vertices, link->VertexOffset,
+					sharedSizeFor(vertexBytes), Store.kindOf(stride), mb->getVertices(),
+					vertexBytes, stride, SplitPositions))
+				return false;
+			if (link->Quads)
+				CopiedAgain += vertexBytes;
+			give(link->IndexPool, link->Indices, link->IndexOffset);
+			Store.retire(link->Indices);
+			link->Quads = false;
+			link->Streamed = true;
+			link->IndexCount = indexCount;
+			link->IndexType = mb->getIndexType();
+			link->ChangedID_Index = mb->getChangedID_Index();
+			return true;
+		}
 		//! A mesh grown past the largest chunk moves to buffers of its own
 		if (link->Shared && (sharedSizeFor(vertexBytes) >= DRIVER_SHARED_CLASSES ||
 				sharedSizeFor(indexBytes) >= DRIVER_SHARED_CLASSES))
@@ -289,21 +396,26 @@ public:
 			give(link->VertexPool, link->Vertices, link->VertexOffset);
 			give(link->IndexPool, link->Indices, link->IndexOffset);
 			link->Shared = false;
+			link->Quads = false;
 		}
 
+		//! Quads in a row need no indices of their own
+		const u16* quads = link->Shared && QuadOrder && mb->getIndexType() == EIT_16BIT &&
+				drawsQuadsInARow(mb->getIndices(), indexCount, vertexCount) ?
+				mb->getIndices() : nullptr;
 		const bool filled = link->Shared ?
 				put(link->VertexPool, link->Vertices, link->VertexOffset,
 						sharedSizeFor(vertexBytes),
 						Store.kindOf(stride), mb->getVertices(), vertexBytes,
-						SplitPositions ? stride : 0) &&
-				put(link->IndexPool, link->Indices, link->IndexOffset, sharedSizeFor(indexBytes), 0,
-						mb->getIndices(), indexBytes) :
+						stride, SplitPositions, quads) &&
+				(quads || put(link->IndexPool, link->Indices, link->IndexOffset,
+						sharedSizeFor(indexBytes), 0, mb->getIndices(), indexBytes)) :
 				Store.fillOwn(link->Vertices, link->DrawnAt, mb->getVertices(), vertexBytes) &&
 				Store.fillOwn(link->Indices, link->DrawnAt, mb->getIndices(), indexBytes);
 		if (!filled)
 		{
 			//! A refused refill may have left the buffer without its old data
-			if (again && !(link->Vertices && link->Indices))
+			if (again && !(link->Vertices && (link->Indices || link->Quads || link->Streamed)))
 			{
 				link->IndexCount = 0;
 				--Links;
@@ -311,9 +423,13 @@ public:
 			return false;
 		}
 		if (again)
-			CopiedAgain += vertexBytes + indexBytes;
+			CopiedAgain += vertexBytes + (quads ? 0 : indexBytes);
 		else
 			++Links;
+		if (quads)
+			give(link->IndexPool, link->Indices, link->IndexOffset);
+		link->Quads = quads != nullptr;
+		link->Streamed = false;
 
 		link->VertexCount = vertexCount;
 		link->IndexCount = indexCount;
@@ -412,6 +528,8 @@ public:
 	u64 CopiedAgain = 0, Moved = 0;
 	//! Shared chunks hold the positions first, then the rest of each vertex
 	bool SplitPositions = false;
+	//! The driver has shared indices for quads in a row
+	bool QuadOrder = false;
 
 private:
 	void unlist(SPool* pool)
@@ -478,14 +596,17 @@ private:
 
 	//! Copies bytes into a new chunk of the size and kind, then gives the old chunk back
 	bool put(SPool*& pool, SHandle& handle, u32& offset, u32 size, u32 kind,
-			const void* data, u32 bytes, u32 stride = 0)
+			const void* data, u32 bytes, u32 stride = 0, bool apart = false,
+			const u16* quads = nullptr)
 	{
 		u32 at = 0;
 		SPool* taken = take(size, kind, bytes, at);
 		if (!taken)
 			return false;
 		u8* to = Store.mapped(taken->Range) + at;
-		if (stride)
+		if (quads)
+			copyQuads(to, (const u8*)data, bytes / stride, stride, quads, apart);
+		else if (apart)
 			splitPositions(to, (const u8*)data, bytes / stride, stride);
 		else
 			memcpy(to, data, bytes);
@@ -1227,8 +1348,8 @@ protected:
 		//! A frame that draws nothing still keeps the mesh, as it does on OpenGL
 		link->LastUsed = 0;
 		link->AgedAt = HWBufferFrame;
-		if (!encoding || !link->Vertices || !link->Indices || !MaterialVisible ||
-				!meshes.update(link))
+		if (!encoding || !link->Vertices || !(link->Indices || link->Quads || link->Streamed) ||
+				!MaterialVisible || !meshes.update(link))
 			return false;
 		PrimitivesDrawn += link->IndexCount / 3;
 		return true;

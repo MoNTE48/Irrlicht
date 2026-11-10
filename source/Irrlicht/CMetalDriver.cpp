@@ -791,9 +791,8 @@ struct CMetalDriver::SImpl : SDriverFrames
 			Encoder->setDepthBias(bias, slope, 0.0f);
 	}
 
-	//! Quad index buffer, grown to the largest batch
+	//! The indices of DRIVER_QUAD_ORDER_QUADS quads, for 2D batches and meshes of quads
 	NS::SharedPtr<MTL::Buffer> QuadOrder;
-	u32 QuadOrderQuads = 0;
 
 	void forgetBindings()
 	{
@@ -1212,6 +1211,13 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	}
 
 	Impl->Queue = NS::TransferPtr(Impl->Device->newCommandQueue());
+	Impl->QuadOrder = NS::TransferPtr(Impl->Device->newBuffer(
+			DRIVER_QUAD_ORDER_QUADS * 6 * sizeof(u16), MTL::ResourceStorageModeShared));
+	if (Impl->QuadOrder)
+		fillQuadOrder((u16*)Impl->QuadOrder->contents());
+	else
+		reportFailure("newBuffer");
+	Impl->Meshes.QuadOrder = Impl->QuadOrder.get() != nullptr;
 
 	//! The simulator answers as an Apple GPU but takes neither 16 bit textures nor memoryless depth
 	Impl->PackedTextures = Impl->Device->supportsFamily(MTL::GPUFamilyApple1) &&
@@ -2191,11 +2197,24 @@ void CMetalDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 			return;
 		bindDrawState();
 	}
+	MTL::Buffer* indices = link->Quads ? Impl->QuadOrder.get() : link->Indices.get();
+	u32 indexOffset = link->IndexOffset;
+	//! Indices that change between draws go through the frame's ring
+	std::pair<NS::SharedPtr<MTL::Buffer>, u32> streamed;
+	if (link->Streamed)
+	{
+		streamed = stageInto(Impl, link->MeshBuffer->getIndices(),
+				link->IndexCount * (link->IndexType == EIT_32BIT ? 4 : 2));
+		if (!streamed.first)
+			return;
+		indices = streamed.first.get();
+		indexOffset = streamed.second;
+	}
 	link->DrawnAt = Impl->FrameCounter;
 	bindVertices(Impl, link->Vertices.get(), link->VertexOffset);
 
 	Impl->Encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, (NS::UInteger)link->IndexCount,
-			(MTL::IndexType)link->IndexType, link->Indices.get(), (NS::UInteger)link->IndexOffset);
+			(MTL::IndexType)link->IndexType, indices, (NS::UInteger)indexOffset);
 }
 
 
@@ -2279,29 +2298,9 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 			return;
 	}
 
-	//! Only grows; frames in flight retain the old buffer
-	if (Impl->QuadOrderQuads < count)
-	{
-		core::array<u32> order;
-		order.reallocate(count * 6);
-		for (u32 quad = 0; quad < count; ++quad)
-		{
-			const u32 base = quad * 4;
-			order.push_back(base); order.push_back(base + 1); order.push_back(base + 2);
-			order.push_back(base); order.push_back(base + 2); order.push_back(base + 3);
-		}
-		//! Without memory the old order stays and draws the quads in parts
-		if (NS::SharedPtr<MTL::Buffer> grown = NS::TransferPtr(Impl->Device->newBuffer(
-				order.pointer(), order.size() * sizeof(u32), MTL::ResourceStorageModeShared)))
-		{
-			Impl->QuadOrder = grown;
-			Impl->QuadOrderQuads = count;
-		}
-	}
-
 	const auto [vertexBuffer, vertexAt] = stageInto(Impl, quads,
 			count * 4 * sizeof(S3DVertex), true);
-	if (!vertexBuffer || !Impl->QuadOrderQuads)
+	if (!vertexBuffer || !Impl->QuadOrder)
 		return;
 
 	const CMetalTexture* metal = static_cast<const CMetalTexture*>(texture);
@@ -2326,12 +2325,13 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 			(NS::UInteger)scissor.getHeight() });
 
 	bind2DState();
-	for (u32 done = 0; done < count; done += Impl->QuadOrderQuads)
+	//! More quads than the shared indices cover go in parts
+	for (u32 done = 0; done < count; done += DRIVER_QUAD_ORDER_QUADS)
 	{
 		bindVertices(Impl, vertexBuffer.get(), vertexAt + done * 4 * (u32)sizeof(S3DVertex));
 		Impl->Encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle,
-				(NS::UInteger)core::min_(count - done, Impl->QuadOrderQuads) * 6,
-				MTL::IndexTypeUInt32, Impl->QuadOrder.get(), (NS::UInteger)0);
+				(NS::UInteger)core::min_(count - done, DRIVER_QUAD_ORDER_QUADS) * 6,
+				MTL::IndexTypeUInt16, Impl->QuadOrder.get(), (NS::UInteger)0);
 	}
 }
 
