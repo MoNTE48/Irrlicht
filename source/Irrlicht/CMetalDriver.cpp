@@ -53,6 +53,11 @@ static constexpr u32 METAL_RING_2D_BYTES = 512 << 10;
 static const u32 METAL_POOL_FLOOR = 64 << 10;
 //! Largest pool of up to 64 chunks: a class in little use leaves less of it unused
 static const u32 METAL_POOL_CAP = 256 << 10;
+//! Bytes per heap of textures, and the sizes a heap takes: a texture of a memory page or less
+//! in a heap takes no more on its own, a large one gains little and leaves holes hard to fill
+static constexpr u32 METAL_HEAP_BYTES = 4 << 20;
+static constexpr u32 METAL_HEAP_OVER = 16 << 10;
+static constexpr u32 METAL_HEAP_UP_TO = 512 << 10;
 //! Metal's alignment for vertex and index offsets
 static constexpr u32 METAL_STAGE_ALIGNMENT = 4;
 
@@ -181,15 +186,49 @@ static NS::SharedPtr<NS::AutoreleasePool> newAutoreleasePool()
 //! Textures whose mip levels the GPU builds before the next frame runs
 using SMetalMipmaps = std::vector<NS::SharedPtr<MTL::Texture> >;
 
+//! Heaps of the shared textures: on its own a texture of a memory page or more takes a page over
+using SMetalHeaps = std::vector<NS::SharedPtr<MTL::Heap> >;
+
+
+//! A shared texture from the newest heap with room or from a new heap; any other on its own
+static NS::SharedPtr<MTL::Texture> newTexture(MTL::Device* device, MTL::TextureDescriptor* desc,
+		SMetalHeaps* heaps)
+{
+	const MTL::SizeAndAlign need = heaps && desc->storageMode() == MTL::StorageModeShared ?
+			device->heapTextureSizeAndAlign(desc) : MTL::SizeAndAlign{ 0, 0 };
+	if (need.size > METAL_HEAP_OVER && need.size <= METAL_HEAP_UP_TO)
+	{
+		for (auto heap = heaps->rbegin(); heap != heaps->rend(); ++heap)
+			if ((*heap)->maxAvailableSize(need.align) >= need.size)
+				if (MTL::Texture* texture = (*heap)->newTexture(desc))
+					return NS::TransferPtr(texture);
+
+		const NS::SharedPtr<MTL::HeapDescriptor> room = NS::TransferPtr(
+				MTL::HeapDescriptor::alloc()->init());
+		room->setStorageMode(MTL::StorageModeShared);
+		//! Tracked, so the levels a blit builds are done before a draw reads any of the heap
+		room->setHazardTrackingMode(MTL::HazardTrackingModeTracked);
+		room->setSize(METAL_HEAP_BYTES);
+		//! A heap that gives no texture is not kept
+		const NS::SharedPtr<MTL::Heap> heap = NS::TransferPtr(device->newHeap(room.get()));
+		if (MTL::Texture* texture = heap ? heap->newTexture(desc) : nullptr)
+		{
+			heaps->push_back(heap);
+			return NS::TransferPtr(texture);
+		}
+	}
+	return NS::TransferPtr(device->newTexture(desc));
+}
+
 
 class CMetalTexture : public CDriverTexture
 {
 public:
 	CMetalTexture(const io::path& name, IImage* image, MTL::CommandQueue* queue,
-			ECOLOR_FORMAT format, bool keepImage, bool fits, const u64* frames,
-			SMetalMipmaps* mipmaps, std::vector<CMetalTexture*>* unmade)
+			ECOLOR_FORMAT format, bool keepImage, bool fits, const u64* frames, const u64* commits,
+			SMetalMipmaps* mipmaps, std::vector<CMetalTexture*>* unmade, SMetalHeaps* heaps)
 		: CDriverTexture(name, EDT_METAL, image, format, keepImage), Frames(frames),
-		Mipmaps(mipmaps), Queue(queue), Unmade(unmade)
+		Commits(commits), Mipmaps(mipmaps), Queue(queue), Unmade(unmade), Heaps(heaps)
 	{
 		HasMipMaps = Mipmaps && (Size.Width > 1 || Size.Height > 1);
 
@@ -314,9 +353,10 @@ private:
 				Size.Width, Size.Height, HasMipMaps);
 		desc->setUsage(MTL::TextureUsageShaderRead);
 		desc->setStorageMode(textureStorage(Queue->device()));
-		Texture = NS::TransferPtr(Queue->device()->newTexture(desc));
+		Texture = newTexture(Queue->device(), desc, Heaps);
 		if (!Texture)
 			reportFailure("newTexture");
+		MadeAt = *Commits;
 		return Texture.get();
 	}
 
@@ -326,16 +366,16 @@ private:
 			return;
 
 		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
-		//! A frame in flight may still read the texture: the pixels go to a new one
-		if (DrawnAt && *Frames - DrawnAt < METAL_FRAMES_IN_FLIGHT)
+		//! A frame in flight may still read the texture: the pixels go to a new one, unless it was
+		//! made after the last frame went to the queue
+		if (DrawnAt && *Frames - DrawnAt < METAL_FRAMES_IN_FLIGHT && MadeAt < *Commits)
 		{
 			MTL::TextureDescriptor* desc = MTL::TextureDescriptor::texture2DDescriptor(
 					Texture->pixelFormat(), Size.Width, Size.Height, HasMipMaps);
 			desc->setUsage(Texture->usage());
 			desc->setStorageMode(Texture->storageMode());
 			//! Without memory the old texture stays and these pixels are dropped
-			const NS::SharedPtr<MTL::Texture> fresh =
-					NS::TransferPtr(Texture->device()->newTexture(desc));
+			const NS::SharedPtr<MTL::Texture> fresh = newTexture(Texture->device(), desc, Heaps);
 			if (!fresh)
 			{
 				reportFailure("newTexture for new pixels");
@@ -343,6 +383,7 @@ private:
 			}
 			Texture = fresh;
 			DrawnAt = 0;
+			MadeAt = *Commits;
 		}
 		const MTL::Region region = MTL::Region::Make2D(0, 0, Size.Width, Size.Height);
 		if (Texture->storageMode() != MTL::StorageModePrivate)
@@ -371,8 +412,11 @@ private:
 	}
 
 	NS::SharedPtr<MTL::Texture> Texture;
-	//! The driver's frame counter, and the frame that last drew the texture
+	//! The driver's frame counter and the frames it put on the queue; how many were there when the
+	//! texture was made, and the frame that last drew it
 	const u64* Frames = nullptr;
+	const u64* Commits = nullptr;
+	u64 MadeAt = 0;
 	mutable u64 DrawnAt = 0;
 	//! Where the texture waits for its levels, if it has them
 	SMetalMipmaps* Mipmaps = nullptr;
@@ -380,6 +424,8 @@ private:
 	MTL::CommandQueue* Queue = nullptr;
 	//! The driver's waiting textures
 	std::vector<CMetalTexture*>* Unmade = nullptr;
+	//! The driver's texture heaps, none for a render target; the driver frees the empty ones
+	SMetalHeaps* Heaps = nullptr;
 	//! False for a 32 bit float target on a GPU that can't filter it
 	bool Filterable = true;
 };
@@ -586,8 +632,10 @@ struct CMetalDriver::SImpl : SDriverFrames
 	using SMeshes = CDriverMeshBuffers<SMetalMeshStore, SHWBufferLink>;
 	SMeshes Meshes;
 
+	u64 Commits = 0;
 	//! Textures that found no memory; they try again each frame
 	std::vector<CMetalTexture*> Unmade;
+	SMetalHeaps TextureHeaps;
 	//! Frame whose ring or mesh memory was refused; it asks no more
 	u64 RingRefused = ~0ull, MeshRefused = ~0ull;
 	SMetalMipmaps Mipmaps;
@@ -848,7 +896,7 @@ static std::string lossReport(CMetalDriver::SImpl* impl)
 	char text[448];
 	snprintf(text, sizeof(text), ": %u of %u pipelines made, %u of %u stages built, %llu KB "
 			"copied, %llu KB of it again and %llu KB between pools; %u mesh buffers, %u pools of "
-			"%u MB; GPU up to %u ms in the last good frames, %u ms in the first "
+			"%u MB, %u texture heaps; GPU up to %u ms in the last good frames, %u ms in the first "
 			"failed one; memory %u MB",
 			impl->PipelinesMade - impl->PipelinesAt[then], impl->PipelinesMade,
 			impl->StagesBuilt - impl->StagesAt[then], impl->StagesBuilt,
@@ -857,7 +905,8 @@ static std::string lossReport(CMetalDriver::SImpl* impl)
 			(unsigned long long)((impl->Meshes.Moved - impl->MovedAt[then]) >> 10),
 			impl->Meshes.Links, (u32)impl->Meshes.Pools.size(),
 			(u32)(impl->Meshes.pooledBytes() >> 20),
-			longest / 1000, impl->GpuFailedMicros.load(std::memory_order_relaxed) / 1000,
+			(u32)impl->TextureHeaps.size(), longest / 1000,
+			impl->GpuFailedMicros.load(std::memory_order_relaxed) / 1000,
 			(u32)(impl->Device->currentAllocatedSize() >> 20));
 	return text;
 }
@@ -1357,6 +1406,15 @@ static void trimRing(CMetalDriver::SImpl* impl)
 }
 
 
+//! Frees the texture heaps whose textures are all gone, the frames that read them done
+static void trimHeaps(CMetalDriver::SImpl* impl)
+{
+	SMetalHeaps& heaps = impl->TextureHeaps;
+	heaps.erase(std::remove_if(heaps.begin(), heaps.end(),
+			[](const NS::SharedPtr<MTL::Heap>& heap) { return !heap->usedSize(); }), heaps.end());
+}
+
+
 //! Builds the levels of the textures uploaded since the last frame, ahead of the frame on the queue
 static void buildMipmaps(CMetalDriver::SImpl* impl)
 {
@@ -1452,6 +1510,7 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 	Impl->RingIndex = (Impl->RingIndex + 1) % METAL_FRAMES_IN_FLIGHT;
 	Impl->Meshes.advance(Impl->RingIndex, Impl->FrameCounter, HWBufferList);
 	trimRing(Impl);
+	trimHeaps(Impl);
 	Impl->startFrame();
 	Impl->PipelinesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->PipelinesMade;
 	Impl->StagesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->StagesBuilt;
@@ -1630,10 +1689,21 @@ bool CMetalDriver::endScene()
 	}
 
 	Impl->Started = false;
+	//! A frame that drew nothing gives its slot back once the frames ahead of it are done
 	if (!Impl->Commands)
 	{
+		SImpl* impl = Impl;
+		if (MTL::CommandBuffer* empty = Impl->Queue->commandBuffer())
+		{
+			empty->addCompletedHandler(^(MTL::CommandBuffer*)
+			{
+				dispatch_semaphore_signal(impl->Frames);
+			});
+			empty->commit();
+		}
+		else
+			dispatch_semaphore_signal(Impl->Frames);
 		Impl->Pool.reset();
-		dispatch_semaphore_signal(Impl->Frames);
 		return true;
 	}
 
@@ -1701,6 +1771,7 @@ bool CMetalDriver::endScene()
 
 	buildMipmaps(Impl);
 	Impl->Commands->commit();
+	++Impl->Commits;
 
 #if 0
 	//! Kept only where screenshots can read the frame back
@@ -2589,8 +2660,9 @@ ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImag
 	return new CMetalTexture(name, image, Impl->Queue.get(),
 			textureFormatFor(this, Impl->PackedTextures, image->getColorFormat()),
 			getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY), fitsTexture(image->getDimension()),
-			&Impl->FrameCounter,
-			getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) ? &Impl->Mipmaps : nullptr, &Impl->Unmade);
+			&Impl->FrameCounter, &Impl->Commits,
+			getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) ? &Impl->Mipmaps : nullptr, &Impl->Unmade,
+			&Impl->TextureHeaps);
 }
 
 
