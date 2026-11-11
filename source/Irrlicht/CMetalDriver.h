@@ -42,14 +42,6 @@ public:
 	bool checkDriverReset() IRR_OVERRIDE;
 	void OnBackground() IRR_OVERRIDE;
 
-	void setViewPort(const core::rect<s32>& area, bool clipToRenderTarget = true) IRR_OVERRIDE;
-
-	void drawVertexPrimitiveList(const void* vertices, u32 vertexCount,
-			const void* indexList, u32 primitiveCount,
-			E_VERTEX_TYPE vType = EVT_STANDARD,
-			scene::E_PRIMITIVE_TYPE pType = scene::EPT_TRIANGLES,
-			E_INDEX_TYPE iType = EIT_16BIT) IRR_OVERRIDE;
-
 	void draw3DLine(const core::vector3df& start, const core::vector3df& end,
 			SColor color = SColor(255, 255, 255, 255)) IRR_OVERRIDE;
 
@@ -86,9 +78,6 @@ public:
 
 	bool addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
 			const void* fragmentProgram, u32 fragmentSize) IRR_OVERRIDE;
-	void setPrecompiledConstant(u32 id, bool value) IRR_OVERRIDE;
-	void setPrecompiledConstant(u32 id, f32 value) IRR_OVERRIDE;
-	void setPrecompiledConstant(u32 id, s32 value) IRR_OVERRIDE;
 
 	//! The driver's Metal objects
 	struct SImpl;
@@ -103,8 +92,7 @@ protected:
 private:
 	bool genericDriverInit(const SIrrlichtCreationParameters& params, CIrrDeviceSDL* device);
 
-	//! Sets a constant of the precompiled programs by its 4 bytes and MTL::DataType
-	void setGameConstant(u32 id, u32 bits, u32 type);
+	void setGameConstant(u32 id, u32 bits, u32 type) IRR_OVERRIDE;
 
 	//! Opens the command buffer and encoder, taking a drawable if needed; the pass starts with its
 	//! depth cleared
@@ -127,8 +115,7 @@ private:
 	//! Matches the depth texture to the drawable size
 	void updateDepthBuffer();
 
-	//! Sets the encoder's viewport, leaving ViewPort as is
-	void applyViewPort(const core::rect<s32>& area);
+	void applyViewPort(const core::rect<s32>& area) IRR_OVERRIDE;
 
 	bool bindMaterialPipeline(E_VERTEX_TYPE vType);
 
@@ -138,6 +125,8 @@ private:
 	//! Sends the matrices and fog for a 3D draw
 	void bindDrawState();
 
+	void drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
+			u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType) IRR_OVERRIDE;
 	void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
 			const core::rect<s32>* clip, bool alpha, bool alphaChannel) IRR_OVERRIDE;
 

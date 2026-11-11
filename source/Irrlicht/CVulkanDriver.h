@@ -45,13 +45,6 @@ public:
 
 	void setMaterial(const SMaterial& material) IRR_OVERRIDE;
 	bool queryFeature(E_VIDEO_DRIVER_FEATURE feature) const IRR_OVERRIDE;
-	void setViewPort(const core::rect<s32>& area, bool clipToRenderTarget = true) IRR_OVERRIDE;
-
-	void drawVertexPrimitiveList(const void* vertices, u32 vertexCount,
-			const void* indexList, u32 primitiveCount,
-			E_VERTEX_TYPE vType = EVT_STANDARD,
-			scene::E_PRIMITIVE_TYPE pType = scene::EPT_TRIANGLES,
-			E_INDEX_TYPE iType = EIT_16BIT) IRR_OVERRIDE;
 
 	u32 getGPUTimeMicros() const IRR_OVERRIDE;
 
@@ -88,9 +81,6 @@ public:
 
 	bool addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
 			const void* fragmentProgram, u32 fragmentSize) IRR_OVERRIDE;
-	void setPrecompiledConstant(u32 id, bool value) IRR_OVERRIDE;
-	void setPrecompiledConstant(u32 id, f32 value) IRR_OVERRIDE;
-	void setPrecompiledConstant(u32 id, s32 value) IRR_OVERRIDE;
 
 	struct SImpl;
 
@@ -104,7 +94,7 @@ protected:
 private:
 	bool genericDriverInit();
 
-	void setGameConstant(u32 id, u32 bits);
+	void setGameConstant(u32 id, u32 bits, u32 type) IRR_OVERRIDE;
 
 	//! Takes the frame's swapchain image, false without one
 	bool acquireImage();
@@ -122,6 +112,8 @@ private:
 	//! Ends the frame's passes; the swapchain image gets one even if nothing drew on it
 	void closePasses();
 
+	void applyViewPort(const core::rect<s32>& vp) IRR_OVERRIDE;
+
 	bool bindMaterialPipeline(E_VERTEX_TYPE vType, u32 topology);
 
 	//! Binds the 2D projection and an empty fog, false when out of memory
@@ -130,6 +122,8 @@ private:
 	//! Binds the matrices and fog of the current material, false when out of memory
 	bool bindDrawState();
 
+	void drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
+			u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType) IRR_OVERRIDE;
 	void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
 			const core::rect<s32>* clip, bool alpha, bool alphaChannel) IRR_OVERRIDE;
 

@@ -75,61 +75,6 @@ inline void linePixels(const core::position2d<s32>& start, const core::position2
 	}
 }
 
-//! A 3D line as a fixed pixel width quad, clipped at the near plane
-inline bool thickLineQuad(const core::matrix4& projection, const core::matrix4& view,
-		const core::matrix4& world, const core::recti& viewport, core::vector3df start,
-		core::vector3df end, f32 thickness, SColor color, S3DVertex* quad)
-{
-	//! Perspective projections only
-	if (core::iszero(projection[11]))
-		return false;
-
-	const core::matrix4 modelview = view * world;
-	core::matrix4 inverse;
-	if (!modelview.getInverse(inverse))
-		return false;
-
-	modelview.transformVect(start);
-	modelview.transformVect(end);
-
-	//! Where the projection sends the near plane to depth 0
-	const f32 nearZ = core::max_(-projection[14] / projection[10], core::ROUNDING_ERROR_f32);
-	if (start.Z < nearZ && end.Z < nearZ)
-		return false;
-	if (start.Z < nearZ)
-		start = end + (start - end) * ((end.Z - nearZ) / (end.Z - start.Z));
-	else if (end.Z < nearZ)
-		end = start + (end - start) * ((start.Z - nearZ) / (start.Z - end.Z));
-
-	//! Pixels a view unit covers at unit depth
-	const f32 scaleX = projection[0] * (f32)viewport.getWidth() * 0.5f;
-	const f32 scaleY = projection[5] * (f32)viewport.getHeight() * 0.5f;
-
-	const f32 dx = end.X * scaleX / end.Z - start.X * scaleX / start.Z;
-	const f32 dy = end.Y * scaleY / end.Z - start.Y * scaleY / start.Z;
-	if (core::abs_(dx) < core::ROUNDING_ERROR_f32 && core::abs_(dy) < core::ROUNDING_ERROR_f32)
-		return false;
-
-	//! An x-major line spreads vertically, a y-major one horizontally
-	const f32 half = core::min_(thickness, DRIVER_MAX_LINE_WIDTH) * 0.5f;
-	const bool xMajor = core::abs_(dx) >= core::abs_(dy);
-	const f32 offX = xMajor ? 0.f : half / scaleX;
-	const f32 offY = xMajor ? half / scaleY : 0.f;
-
-	//! Back to view units at the depth of each end
-	const core::vector3df startOffset(offX * start.Z, offY * start.Z, 0.f);
-	const core::vector3df endOffset(offX * end.Z, offY * end.Z, 0.f);
-
-	core::vector3df corners[4] = { start - startOffset, start + startOffset, end - endOffset,
-			end + endOffset };
-	for (u32 i = 0; i < 4; ++i)
-	{
-		inverse.transformVect(corners[i]);
-		quad[i] = S3DVertex(corners[i].X, corners[i].Y, corners[i].Z, 0, 0, 1, color, 0, 0);
-	}
-	return true;
-}
-
 
 //! Fixed pipeline constants, in 16 byte rows as MSL and std140 lay them out
 struct SDriverUniforms { core::matrix4 worldViewProj, worldView; };
@@ -142,12 +87,46 @@ static_assert(sizeof(SDriverUniforms) == 128 && sizeof(SDriverFog) == 32);
 static constexpr u32 DRIVER_BLEND_ALPHA = EBO_ADD << 16 | EBF_SRC_ALPHA << 12 |
 		EBF_ONE_MINUS_SRC_ALPHA << 8 | EBF_SRC_ALPHA << 4 | EBF_ONE_MINUS_SRC_ALPHA;
 
+//! E_BLEND_OPERATION as MTL::BlendOperation and VkBlendOp number it; no factor or alpha variants
+//! of min and max, as OpenGL without their extensions
+static constexpr u32 DRIVER_BLEND_OPERATIONS[EBO_MAX_ALPHA + 1] = {
+	0, // EBO_NONE: add
+	0, // EBO_ADD
+	1, // EBO_SUBTRACT
+	2, // EBO_REVSUBTRACT
+	3, // EBO_MIN
+	4, // EBO_MAX
+	3, // EBO_MIN_FACTOR: min
+	4, // EBO_MAX_FACTOR: max
+	3, // EBO_MIN_ALPHA: min
+	4, // EBO_MAX_ALPHA: max
+};
+
 
 //! Blend of a material type: 0 none
 inline u32 blendFor(E_MATERIAL_TYPE type)
 {
 	return type == EMT_TRANSPARENT_ALPHA_CHANNEL ||
 			type == EMT_ONETEXTURE_BLEND ? DRIVER_BLEND_ALPHA : 0;
+}
+
+//! Whether a material type cuts at its alpha reference
+inline bool alphaTested(E_MATERIAL_TYPE type)
+{
+	return type == EMT_TRANSPARENT_ALPHA_CHANNEL || type == EMT_TRANSPARENT_ALPHA_CHANNEL_REF;
+}
+
+//! Alpha of the fixed stages: 0 the vertex's times the texture's, 1 the texture's, 2 the
+//! vertex's; with a texture the alpha tested types take its alpha alone
+inline u32 alphaSourceFor(E_MATERIAL_TYPE type, bool textured)
+{
+	return textured && alphaTested(type) ? 1 : 0;
+}
+
+//! A 2D draw takes a texture's alpha only with its alpha channel
+inline u32 alphaSource2D(bool textured, bool alpha, bool alphaChannel)
+{
+	return textured && alpha && !alphaChannel ? 2 : 0;
 }
 
 //! The sampler a material layer asks for; nearest takes the nearest texels whatever it asks
@@ -173,17 +152,47 @@ struct SDriverSampler
 };
 
 
+//! E_COMPARISON_FUNC as MTL::CompareFunction and VkCompareOp number it; ECFN_DISABLED always
+//! passes and is bound without depth writes
+static constexpr u32 DRIVER_COMPARES[ECFN_NEVER + 1] = {
+	7, // ECFN_DISABLED: always
+	3, // ECFN_LESSEQUAL
+	2, // ECFN_EQUAL
+	1, // ECFN_LESS
+	5, // ECFN_NOTEQUAL
+	6, // ECFN_GREATEREQUAL
+	4, // ECFN_GREATER
+	7, // ECFN_ALWAYS
+	0, // ECFN_NEVER
+};
+
+//! Depth function of the material; beyond ECFN_NEVER it tests less or equal
+inline u32 driverDepthCompare(const SMaterial& material)
+{
+	return material.ZBuffer <= (u32)ECFN_NEVER ? material.ZBuffer : (u32)ECFN_LESSEQUAL;
+}
+
+
 //! Chunk sizes of the shared mesh pools: powers of 2 and 1.5 times them
 static constexpr u32 DRIVER_SHARED_SIZES[] = { 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536,
 		2048, 3072, 4096, 6144, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072,
 		196608, 262144, 393216, 524288, 786432, 1048576, 1572864, 2097152, 3145728, 4194304 };
 static constexpr u32 DRIVER_SHARED_CLASSES = std::size(DRIVER_SHARED_SIZES);
+//! Smallest pool; pools of small classes hold more than 64 chunks
+static constexpr u32 DRIVER_POOL_FLOOR = 64 << 10;
+//! Largest pool of up to 64 chunks: a class in little use leaves less of it unused
+static constexpr u32 DRIVER_POOL_CAP = 256 << 10;
 
 //! Smallest chunk size index for the bytes, or DRIVER_SHARED_CLASSES
 inline u32 sharedSizeFor(u32 bytes)
 {
 	return u32(std::lower_bound(std::begin(DRIVER_SHARED_SIZES), std::end(DRIVER_SHARED_SIZES),
 			bytes) - std::begin(DRIVER_SHARED_SIZES));
+}
+
+inline u32 roundUp(u32 value, u32 step)
+{
+	return (value + step - 1) / step * step;
 }
 
 //! Positions first, then the rest of each vertex, of a length known to the compiler
@@ -542,10 +551,9 @@ private:
 	}
 
 	//! Takes a chunk from the pool in the fullest memory, over a quarter used pools
-	//! first, else from a new pool; a class the store sizes to the data never has open pools
+	//! first, else from a new pool; a chunk above 64 KB fits its data, its pool holds only it
 	SPool* take(u32 size, u32 kind, u32 bytes, u32& offset)
 	{
-		const u32 exact = Store.exactBytes(size, bytes);
 		SPool* taken = nullptr;
 		for (u32 bucket = 0; bucket < 2 && !taken; ++bucket)
 			for (SPool* pool : Open[size][kind][bucket])
@@ -553,12 +561,14 @@ private:
 					taken = pool;
 		if (!taken)
 		{
+			const u32 chunk = Store.chunkBytes(size, kind);
 			taken = new SPool();
 			taken->Size = size;
 			taken->Kind = kind;
-			taken->Exact = exact != 0;
-			taken->Chunk = exact ? exact : Store.chunkBytes(size, kind);
-			taken->Bytes = exact ? exact : Store.poolBytes(size, kind);
+			taken->Exact = DRIVER_SHARED_SIZES[size] > 65536;
+			taken->Chunk = taken->Exact ? roundUp(bytes, TStore::Align) : chunk;
+			taken->Bytes = taken->Exact ? taken->Chunk : roundUp(core::max_(DRIVER_POOL_FLOOR,
+					chunk * core::clamp(DRIVER_POOL_CAP / chunk, 1u, 64u)), TStore::Align);
 			if (!Store.make(taken->Range, taken->Bytes))
 			{
 				delete taken;
@@ -910,7 +920,18 @@ public:
 	E_MATERIAL_TYPE baseMaterial() const { return BaseMaterial; }
 
 protected:
-	virtual bool setConstant(s32 index, const f32* floats, int count) = 0;
+	bool setConstant(s32 index, const f32* floats, int count)
+	{
+		if (index < 0 || index >= (s32)Program->Uniforms.size() || !floats || count <= 0)
+			return false;
+
+		bool wrote = false;
+		for (s32 i = index; i >= 0; i = Program->Uniforms[(u32)i].Next)
+			wrote |= writeConstant((u32)i, floats, (u32)count);
+		return wrote;
+	}
+
+	virtual bool writeConstant(u32 index, const f32* floats, u32 count) = 0;
 
 	//! Sets the texture layer a sampler of the program reads
 	bool setTexture(s32 index, const s32* ints, int count)
@@ -964,6 +985,94 @@ protected:
 	bool LayersMoved = true;
 };
 
+
+//! Matrices of a 3D draw from the camera's product, which the caller keeps, and the world
+inline SDriverUniforms driverFixedUniforms(const core::matrix4& viewProjection,
+		const core::matrix4& view, const core::matrix4& world)
+{
+	SDriverUniforms uniforms = {};
+	uniforms.worldViewProj.setbyproduct_nocheck(viewProjection, world);
+	uniforms.worldView.setbyproduct_nocheck(view, world);
+	return uniforms;
+}
+
+//! Fog and alpha test of a draw with a material as the given built-in type, from the driver's
+//! fog: linear only; ALPHA_CHANNEL_REF cuts at 0.5, ALPHA_CHANNEL at MaterialTypeParam
+inline SDriverFog driverFixedFog(E_MATERIAL_TYPE type, const SMaterial& material, SColor color,
+		f32 start, f32 end)
+{
+	const SColorf c(color);
+	return { { c.r, c.g, c.b, 1.0f }, 1.f / (end - start), end, material.FogEnable ? 1u : 0u,
+			type == EMT_TRANSPARENT_ALPHA_CHANNEL_REF ? 0.5f :
+			(type == EMT_TRANSPARENT_ALPHA_CHANNEL ? material.MaterialTypeParam : 0.f) };
+}
+
+//! A line's vertices: its 2 ends, or a fixed pixel width quad clipped at the near plane when
+//! thicker than 1 pixel, over a target of width x height pixels; returns how many
+inline u32 driverLineVertices(const core::matrix4& projection, const core::matrix4& modelview,
+		f32 thickness, f32 width, f32 height, bool depthMinusOne, core::vector3df start,
+		core::vector3df end, SColor color, S3DVertex* vertices)
+{
+	vertices[0] = S3DVertex(start.X, start.Y, start.Z, 0, 0, 1, color, 0, 0);
+	vertices[1] = S3DVertex(end.X, end.Y, end.Z, 0, 0, 1, color, 0, 0);
+	//! Perspective projections only
+	if (thickness <= 1.0f || core::iszero(projection[11]))
+		return 2;
+
+	core::matrix4 inverse;
+	if (!modelview.getInverse(inverse))
+		return 2;
+
+	modelview.transformVect(start);
+	modelview.transformVect(end);
+
+	//! Where the projection sends the near plane to depth 0, or -1 on OpenGL
+	const f32 nearZ = core::max_(-projection[14] / (projection[10] + (depthMinusOne ? 1.f : 0.f)),
+			core::ROUNDING_ERROR_f32);
+	if (start.Z < nearZ && end.Z < nearZ)
+		return 2;
+	if (start.Z < nearZ)
+		start = end + (start - end) * ((end.Z - nearZ) / (end.Z - start.Z));
+	else if (end.Z < nearZ)
+		end = start + (end - start) * ((start.Z - nearZ) / (start.Z - end.Z));
+
+	//! Pixels a view unit covers at unit depth
+	const f32 scaleX = projection[0] * width * 0.5f;
+	const f32 scaleY = projection[5] * height * 0.5f;
+
+	const f32 dx = end.X * scaleX / end.Z - start.X * scaleX / start.Z;
+	const f32 dy = end.Y * scaleY / end.Z - start.Y * scaleY / start.Z;
+	if (core::abs_(dx) < core::ROUNDING_ERROR_f32 && core::abs_(dy) < core::ROUNDING_ERROR_f32)
+		return 2;
+
+	//! An x-major line spreads vertically, a y-major one horizontally
+	const f32 half = core::min_(thickness, DRIVER_MAX_LINE_WIDTH) * 0.5f;
+	const bool xMajor = core::abs_(dx) >= core::abs_(dy);
+	const f32 offX = xMajor ? 0.f : half / scaleX;
+	const f32 offY = xMajor ? half / scaleY : 0.f;
+
+	//! Back to view units at the depth of each end
+	const core::vector3df startOffset(offX * start.Z, offY * start.Z, 0.f);
+	const core::vector3df endOffset(offX * end.Z, offY * end.Z, 0.f);
+
+	core::vector3df corners[4] = { start - startOffset, start + startOffset, end - endOffset,
+			end + endOffset };
+	for (u32 i = 0; i < 4; ++i)
+	{
+		inverse.transformVect(corners[i]);
+		vertices[i] = S3DVertex(corners[i].X, corners[i].Y, corners[i].Z, 0, 0, 1, color, 0, 0);
+	}
+	return 4;
+}
+
+//! Pixels to clip space of a render target, origin top left, as COpenGLDriver sets it
+inline core::matrix4 driverOrtho2D(const core::dimension2d<u32>& target)
+{
+	core::matrix4 m(core::matrix4::EM4CONST_NOTHING);
+	m.buildProjectionMatrixOrthoLH((f32)target.Width, -(f32)target.Height, -1.0f, 1.0f);
+	m.setTranslation(core::vector3df(-1.0f, 1.0f, 0.0f));
+	return m;
+}
 
 //! Frames the report of a lost device looks back on
 static constexpr u32 DRIVER_RECENT_FRAMES = 120;
@@ -1084,6 +1193,18 @@ public:
 		}
 	}
 
+	void setPrecompiledConstant(u32 id, bool value) IRR_OVERRIDE { setGameConstant(id, value, 0); }
+
+	void setPrecompiledConstant(u32 id, f32 value) IRR_OVERRIDE
+	{
+		u32 bits;
+		memcpy(&bits, &value, sizeof(bits));
+		setGameConstant(id, bits, 1);
+	}
+
+	void setPrecompiledConstant(u32 id, s32 value) IRR_OVERRIDE
+	{ setGameConstant(id, (u32)value, 2); }
+
 	void setMaterial(const SMaterial& material) IRR_OVERRIDE
 	{
 		Material = material;
@@ -1098,6 +1219,18 @@ public:
 		MaterialVisible = !(Material.BackfaceCulling && Material.FrontfaceCulling);
 		if (ShaderRenderer)
 			ShaderRenderer->OnSetMaterial(Material, Material, true, ShaderRenderer);
+	}
+
+	void setViewPort(const core::rect<s32>& area, bool clipToRenderTarget = true) IRR_OVERRIDE
+	{
+		core::rect<s32> vp = area;
+		const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
+		if (clipToRenderTarget)
+			vp.clipAgainst(core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height));
+		if (vp.getWidth() <= 0 || vp.getHeight() <= 0)
+			return;
+		ViewPort = vp;
+		applyViewPort(vp);
 	}
 
 	//! Picks a built program by the source's first line "//SHADER:<name>"
@@ -1250,6 +1383,24 @@ public:
 				false);
 	}
 
+	//! Line lists go as draw3DLine draws them, triangle lists to drawTriangleList
+	void drawVertexPrimitiveList(const void* vertices, u32 vertexCount, const void* indexList,
+			u32 primitiveCount, E_VERTEX_TYPE vType = EVT_STANDARD,
+			scene::E_PRIMITIVE_TYPE pType = scene::EPT_TRIANGLES,
+			E_INDEX_TYPE iType = EIT_16BIT) IRR_OVERRIDE
+	{
+		if (!primitiveCount || !vertexCount || !checkPrimitiveCount(primitiveCount))
+			return;
+		CNullDriver::drawVertexPrimitiveList(vertices, vertexCount, indexList, primitiveCount,
+				vType, pType, iType);
+		if (!vertices || !indexList || !MaterialVisible)
+			return;
+		if (pType == scene::EPT_LINES)
+			drawLineList(vertices, vertexCount, indexList, primitiveCount, vType, iType);
+		else if (pType == scene::EPT_TRIANGLES)
+			drawTriangleList(vertices, vertexCount, indexList, primitiveCount * 3, vType, iType);
+	}
+
 	//! Triangle lists: static ones always, others as CNullDriver decides
 	bool isHardwareBufferRecommend(const scene::IMeshBuffer* mb) IRR_OVERRIDE
 	{
@@ -1320,6 +1471,12 @@ protected:
 	virtual TRenderer* newShaderRenderer(u32 index, IShaderConstantSetCallBack* callback,
 			E_MATERIAL_TYPE base, s32 userData) = 0;
 
+	//! Sets a constant of the precompiled programs by its 4 bytes and type: 0 bool, 1 float, 2 int
+	virtual void setGameConstant(u32 id, u32 bits, u32 type) = 0;
+
+	//! Sets the viewport of the pass under way, leaving ViewPort as is
+	virtual void applyViewPort(const core::rect<s32>& area) = 0;
+
 	//! Links a mesh buffer to GPU buffers and lists it for ageing; static meshes go into the shared
 	//! pools
 	template <class TStore>
@@ -1376,6 +1533,21 @@ protected:
 		}
 	}
 
+	//! A line's vertices with the current material: its 2 ends, or a fixed pixel width quad
+	//! clipped at the near plane when thicker than 1 pixel; returns how many
+	u32 lineVertices(const core::recti& viewport, core::vector3df start, core::vector3df end,
+			SColor color, S3DVertex* vertices) const
+	{
+		return driverLineVertices(Matrices[ETS_PROJECTION],
+				Matrices[ETS_VIEW] * Matrices[ETS_WORLD], Material.Thickness,
+				(f32)viewport.getWidth(), (f32)viewport.getHeight(), false, start, end, color,
+				vertices);
+	}
+
+	//! Draws an indexed triangle list with the current material
+	virtual void drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
+			u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType) = 0;
+
 	//! Draws 2D quads sharing a texture and state in 1 draw
 	virtual void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
 			const core::rect<s32>* clip, bool alpha, bool alphaChannel) = 0;
@@ -1399,14 +1571,7 @@ protected:
 	//! Pixels to clip space of the render target, origin top left
 	core::matrix4 ortho2D() const
 	{
-		const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
-		core::matrix4 m;
-		f32* p = m.pointer();
-		p[0] = 2.0f / (f32)target.Width;
-		p[5] = -2.0f / (f32)target.Height;
-		p[12] = -1.0f;
-		p[13] = 1.0f;
-		return m;
+		return driverOrtho2D(getCurrentRenderTargetSize());
 	}
 
 	const SMaterial& material2D() const
@@ -1423,28 +1588,13 @@ protected:
 			ViewProjectionStale = false;
 		}
 
-		SDriverUniforms uniforms = {};
-		uniforms.worldViewProj.setbyproduct_nocheck(ViewProjection, Matrices[ETS_WORLD]);
-		uniforms.worldView.setbyproduct_nocheck(Matrices[ETS_VIEW], Matrices[ETS_WORLD]);
-		return uniforms;
+		return driverFixedUniforms(ViewProjection, Matrices[ETS_VIEW], Matrices[ETS_WORLD]);
 	}
 
 	//! Fog and alpha test of a 3D draw with the current material, drawn as the given built-in type
 	SDriverFog fixedFog(E_MATERIAL_TYPE type) const
 	{
-		SDriverFog fog = {};
-		fog.color[0] = (f32)FogColor.getRed() / 255.0f;
-		fog.color[1] = (f32)FogColor.getGreen() / 255.0f;
-		fog.color[2] = (f32)FogColor.getBlue() / 255.0f;
-		fog.color[3] = 1.0f;
-		fog.scale = 1.f / (FogEnd - FogStart);
-		fog.end = FogEnd;
-		//! Linear fog only
-		fog.mode = Material.FogEnable ? 1 : 0;
-		//! ALPHA_CHANNEL_REF cuts at 0.5, ALPHA_CHANNEL at MaterialTypeParam
-		fog.alphaRef = type == EMT_TRANSPARENT_ALPHA_CHANNEL_REF ? 0.5f :
-				(type == EMT_TRANSPARENT_ALPHA_CHANNEL ? Material.MaterialTypeParam : 0.f);
-		return fog;
+		return driverFixedFog(type, Material, FogColor, FogStart, FogEnd);
 	}
 
 	//! Blend state of a 3D draw with the current material, drawn as the given built-in type
@@ -1473,7 +1623,7 @@ protected:
 	//! Depth function of the material; beyond ECFN_NEVER it tests less or equal
 	u32 depthCompare() const
 	{
-		return Material.ZBuffer <= (u32)ECFN_NEVER ? Material.ZBuffer : (u32)ECFN_LESSEQUAL;
+		return driverDepthCompare(Material);
 	}
 
 	//! A disabled test writes no depth either

@@ -49,10 +49,6 @@ static constexpr u32 METAL_RING_BYTES = 2 << 20;
 //! End of each block only 2D takes: the interface draws when the ring cannot grow
 static constexpr u32 METAL_RING_2D_BYTES = 512 << 10;
 
-//! Smallest mesh pool; classes below it share one of this size
-static const u32 METAL_POOL_FLOOR = 64 << 10;
-//! Largest pool of up to 64 chunks: a class in little use leaves less of it unused
-static const u32 METAL_POOL_CAP = 256 << 10;
 //! Bytes per heap of textures, and the sizes a heap takes: a texture of a memory page or less
 //! in a heap takes no more on its own, a large one gains little and leaves holes hard to fill
 static constexpr u32 METAL_HEAP_BYTES = 4 << 20;
@@ -467,19 +463,10 @@ struct SMetalMeshStore
 	static constexpr u32 Frames = METAL_FRAMES_IN_FLIGHT;
 	//! Most bytes one draining pass moves
 	static const u32 DrainBytes = 8 << 20;
+	static const u32 Align = 256;
 
 	static u32 kindOf(u32) { return 0; }
 	static u32 chunkBytes(u32 size, u32) { return DRIVER_SHARED_SIZES[size]; }
-	//! A chunk above 64 KB fits its data: its pool holds only it
-	static u32 exactBytes(u32 size, u32 bytes)
-	{
-		return DRIVER_SHARED_SIZES[size] > 65536 ? (bytes + 255) / 256 * 256 : 0;
-	}
-	static u32 poolBytes(u32 size, u32)
-	{
-		const u32 chunk = DRIVER_SHARED_SIZES[size];
-		return std::max(chunk * std::clamp(METAL_POOL_CAP / chunk, 1u, 64u), METAL_POOL_FLOOR);
-	}
 	static u8* mapped(const SRange& range) { return (u8*)range->contents(); }
 	static SHandle handle(const SRange& range) { return range; }
 	static u32 fullness(const SRange&) { return 0; }
@@ -583,12 +570,7 @@ struct CMetalDriver::SImpl : SDriverFrames
 	MTL::PixelFormat TargetFormat = MTL::PixelFormatBGRA8Unorm;
 
 	//! A sampler per set of layer settings in use
-	struct SSampler
-	{
-		u32 Key = 0;
-		NS::SharedPtr<MTL::SamplerState> State;
-	};
-	core::array<SSampler> Samplers;
+	std::unordered_map<u32, NS::SharedPtr<MTL::SamplerState>> Samplers;
 	//! Bound for a program's layer with no texture
 	NS::SharedPtr<MTL::Texture> Black;
 
@@ -841,20 +823,6 @@ static constexpr MTL::BlendFactor METAL_BLEND_FACTORS[16] = {
 	MTL::BlendFactorSourceAlphaSaturated,     // EBF_SRC_ALPHA_SATURATE
 };
 
-//! Metal has no factor or alpha variants of min and max, as OpenGL without their extensions
-static const MTL::BlendOperation METAL_BLEND_OPERATIONS[EBO_MAX_ALPHA + 1] = {
-	MTL::BlendOperationAdd,             // EBO_NONE
-	MTL::BlendOperationAdd,             // EBO_ADD
-	MTL::BlendOperationSubtract,        // EBO_SUBTRACT
-	MTL::BlendOperationReverseSubtract, // EBO_REVSUBTRACT
-	MTL::BlendOperationMin,             // EBO_MIN
-	MTL::BlendOperationMax,             // EBO_MAX
-	MTL::BlendOperationMin,             // EBO_MIN_FACTOR
-	MTL::BlendOperationMax,             // EBO_MAX_FACTOR
-	MTL::BlendOperationMin,             // EBO_MIN_ALPHA
-	MTL::BlendOperationMax,             // EBO_MAX_ALPHA
-};
-
 
 static NS::SharedPtr<MTL::RenderPipelineDescriptor> describePipeline(MTL::Function* vertex,
 		MTL::Function* fragment, MTL::VertexDescriptor* layout, u32 blend, u32 planes,
@@ -872,9 +840,10 @@ static NS::SharedPtr<MTL::RenderPipelineDescriptor> describePipeline(MTL::Functi
 	color->setWriteMask(writeMaskFor(planes));
 	if (blend)
 	{
+		const auto operation = (MTL::BlendOperation)DRIVER_BLEND_OPERATIONS[blend >> 16];
 		color->setBlendingEnabled(true);
-		color->setRgbBlendOperation(METAL_BLEND_OPERATIONS[blend >> 16]);
-		color->setAlphaBlendOperation(METAL_BLEND_OPERATIONS[blend >> 16]);
+		color->setRgbBlendOperation(operation);
+		color->setAlphaBlendOperation(operation);
 		color->setSourceRGBBlendFactor(METAL_BLEND_FACTORS[blend >> 4 & 15]);
 		color->setSourceAlphaBlendFactor(METAL_BLEND_FACTORS[blend >> 12 & 15]);
 		color->setDestinationRGBBlendFactor(METAL_BLEND_FACTORS[blend & 15]);
@@ -1112,9 +1081,8 @@ static MTL::SamplerState* samplerFor(CMetalDriver::SImpl* impl, const SMaterialL
 {
 	const SDriverSampler sampler(layer, mipmaps, !filter);
 	const u32 key = sampler.key();
-	for (u32 i = 0; i < impl->Samplers.size(); ++i)
-		if (impl->Samplers[i].Key == key)
-			return impl->Samplers[i].State.get();
+	if (const auto found = impl->Samplers.find(key); found != impl->Samplers.end())
+		return found->second.get();
 
 	const NS::SharedPtr<MTL::SamplerDescriptor> desc = NS::TransferPtr(
 			MTL::SamplerDescriptor::alloc()->init());
@@ -1137,7 +1105,7 @@ static MTL::SamplerState* samplerFor(CMetalDriver::SImpl* impl, const SMaterialL
 	if (!state)
 		return nullptr;
 
-	impl->Samplers.push_back({ key, state });
+	impl->Samplers[key] = state;
 	return state.get();
 }
 
@@ -1316,25 +1284,12 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	pipelineFor(Impl, true, true, DRIVER_BLEND_ALPHA, EVT_STANDARD, 1);
 	pipelineFor(Impl, false, true, DRIVER_BLEND_ALPHA, EVT_STANDARD);
 
-	//! ECFN_DISABLED always passes and is bound without depth writes
-	static const MTL::CompareFunction compare[ECFN_NEVER + 1] = {
-		MTL::CompareFunctionAlways,       // ECFN_DISABLED
-		MTL::CompareFunctionLessEqual,    // ECFN_LESSEQUAL
-		MTL::CompareFunctionEqual,        // ECFN_EQUAL
-		MTL::CompareFunctionLess,         // ECFN_LESS
-		MTL::CompareFunctionNotEqual,     // ECFN_NOTEQUAL
-		MTL::CompareFunctionGreaterEqual, // ECFN_GREATEREQUAL
-		MTL::CompareFunctionGreater,      // ECFN_GREATER
-		MTL::CompareFunctionAlways,       // ECFN_ALWAYS
-		MTL::CompareFunctionNever,        // ECFN_NEVER
-	};
-
 	const NS::SharedPtr<MTL::DepthStencilDescriptor> depth = NS::TransferPtr(
 			MTL::DepthStencilDescriptor::alloc()->init());
 	for (u32 i = 0; i <= (u32)ECFN_NEVER; ++i)
 		for (u32 w = 0; w < 2; ++w)
 		{
-			depth->setDepthCompareFunction(compare[i]);
+			depth->setDepthCompareFunction((MTL::CompareFunction)DRIVER_COMPARES[i]);
 			depth->setDepthWriteEnabled(w ? true : false);
 			Impl->DepthStates[i][w] = NS::TransferPtr(Impl->Device->newDepthStencilState(
 					depth.get()));
@@ -2050,25 +2005,15 @@ private:
 		}
 	}
 
-	bool setConstant(s32 index, const f32* floats, int count) IRR_OVERRIDE
+	bool writeConstant(u32 index, const f32* floats, u32 count) IRR_OVERRIDE
 	{
-		if (index < 0 || index >= (s32)Program->Uniforms.size() || !floats || count <= 0)
+		const SMetalUniform& u = Program->Uniforms[index];
+		if (u.Texture || !u.Size || u.Offset + u.Size > Values.size())
 			return false;
 
-		bool wrote = false;
-		for (s32 i = index; i >= 0; i = Program->Uniforms[(u32)i].Next)
-		{
-			const SMetalUniform& u = Program->Uniforms[(u32)i];
-			if (u.Texture || !u.Size || u.Offset + u.Size > Values.size())
-				continue;
-
-			memcpy(Values.data() + u.Offset, floats,
-					core::min_((u32)count * (u32)sizeof(f32), u.Size));
-			Stale[(size_t)i] = 1;
-			wrote = true;
-		}
-
-		return wrote;
+		memcpy(Values.data() + u.Offset, floats, core::min_(count * (u32)sizeof(f32), u.Size));
+		Stale[index] = 1;
+		return true;
 	}
 
 	//! Packed constant values, and which ones are yet to be sent
@@ -2112,13 +2057,9 @@ bool CMetalDriver::bindMaterialPipeline(E_VERTEX_TYPE vType)
 	const E_MATERIAL_TYPE base = ShaderRenderer ?
 			ShaderRenderer->baseMaterial() : Material.MaterialType;
 	const u32 blend = blendState(base);
-	const bool alphaTest = base == EMT_TRANSPARENT_ALPHA_CHANNEL ||
-			base == EMT_TRANSPARENT_ALPHA_CHANNEL_REF;
-
-	//! Textured alpha channel materials take alpha from the texture alone
 	const bool textured = Material.getTexture(0) != nullptr;
-	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, textured, alphaTest, blend, vType,
-			textured && alphaTest ? 1 : 0, Material.ColorMask);
+	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, textured, alphaTested(base), blend,
+			vType, alphaSourceFor(base, textured), Material.ColorMask);
 	if (!pipeline)
 		return false;
 
@@ -2226,25 +2167,12 @@ void CMetalDriver::deleteHardwareBuffer(CNullDriver::SHWBufferLink* link)
 }
 
 
-void CMetalDriver::drawVertexPrimitiveList(const void* vertices, u32 vertexCount,
-		const void* indexList, u32 primitiveCount, E_VERTEX_TYPE vType,
-		scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType)
+void CMetalDriver::drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
+		u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType)
 {
-	if (!primitiveCount || !vertexCount || !checkPrimitiveCount(primitiveCount))
+	if (!openPass())
 		return;
 
-	CNullDriver::drawVertexPrimitiveList(vertices, vertexCount, indexList, primitiveCount,
-			vType, pType, iType);
-
-	if (!vertices || !indexList || !MaterialVisible || !openPass())
-		return;
-
-	if (pType == scene::EPT_LINES)
-		return drawLineList(vertices, vertexCount, indexList, primitiveCount, vType, iType);
-	if (pType != scene::EPT_TRIANGLES)
-		return;
-
-	const u32 indexCount = primitiveCount * 3;
 	const auto [vertexBuffer, vertexAt] = stageInto(Impl, vertices,
 			vertexCount * getVertexPitchFromType(vType));
 	const auto [indexBuffer, indexAt] = stageInto(Impl, indexList,
@@ -2307,8 +2235,8 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 	//! Texture alpha only with a texture and alphaChannel
 	alphaChannel &= metal != nullptr;
 	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, metal != nullptr, false,
-			alpha || alphaChannel ? DRIVER_BLEND_ALPHA : 0, EVT_STANDARD, metal && alpha &&
-			!alphaChannel ? 2 : 0);
+			alpha || alphaChannel ? DRIVER_BLEND_ALPHA : 0, EVT_STANDARD,
+			alphaSource2D(metal != nullptr, alpha, alphaChannel));
 	if (!pipeline)
 		return;
 
@@ -2342,15 +2270,9 @@ void CMetalDriver::draw3DLine(const core::vector3df& start, const core::vector3d
 	if (!MaterialVisible || !openPass())
 		return;
 
-	S3DVertex line[4] = { S3DVertex(start.X, start.Y, start.Z, 0, 0, 1, color, 0, 0),
-			S3DVertex(end.X, end.Y, end.Z, 0, 0, 1, color, 0, 0) };
-
 	//! Metal lines are 1 pixel wide; a thicker one is a quad
-	const bool quad = Material.Thickness > 1.0f && thickLineQuad(Matrices[ETS_PROJECTION],
-			Matrices[ETS_VIEW], Matrices[ETS_WORLD], ActiveViewPort, start, end, Material.Thickness,
-			color, line);
-
-	const u32 count = quad ? 4 : 2;
+	S3DVertex line[4];
+	const u32 count = lineVertices(ActiveViewPort, start, end, color, line);
 	const auto [vertexBuffer, vertexAt] = stageInto(Impl, line, count * sizeof(S3DVertex));
 	if (!vertexBuffer)
 		return;
@@ -2373,8 +2295,8 @@ void CMetalDriver::draw3DLine(const core::vector3df& start, const core::vector3d
 	Impl->bindDepth(Impl->DepthStates[depthCompare()][depthWrite() ? 1 : 0].get());
 	bindDrawState();
 	bindVertices(Impl, vertexBuffer.get(), vertexAt);
-	Impl->Encoder->drawPrimitives((quad ? MTL::PrimitiveTypeTriangleStrip : MTL::PrimitiveTypeLine),
-			(NS::UInteger)0, (NS::UInteger)count);
+	Impl->Encoder->drawPrimitives((count == 4 ? MTL::PrimitiveTypeTriangleStrip :
+			MTL::PrimitiveTypeLine), (NS::UInteger)0, (NS::UInteger)count);
 }
 
 
@@ -2403,26 +2325,6 @@ bool CMetalDriver::addPrecompiledShader(const c8* name, const void* vertexProgra
 }
 
 
-void CMetalDriver::setPrecompiledConstant(u32 id, bool value)
-{
-	setGameConstant(id, value ? 1 : 0, MTL::DataTypeBool);
-}
-
-
-void CMetalDriver::setPrecompiledConstant(u32 id, f32 value)
-{
-	u32 bits;
-	memcpy(&bits, &value, sizeof(bits));
-	setGameConstant(id, bits, MTL::DataTypeFloat);
-}
-
-
-void CMetalDriver::setPrecompiledConstant(u32 id, s32 value)
-{
-	setGameConstant(id, (u32)value, MTL::DataTypeInt);
-}
-
-
 //! The functions skip the constants they do not declare, so one set serves every program
 void CMetalDriver::setGameConstant(u32 id, u32 bits, u32 type)
 {
@@ -2434,14 +2336,15 @@ void CMetalDriver::setGameConstant(u32 id, u32 bits, u32 type)
 			constants[index].Type == type)
 		return;
 	while (constants.size() <= index)
-		constants.push_back({ 0, MTL::DataTypeBool });
+		constants.push_back({ 0, 0 });
 	constants[index] = { bits, type };
 	Impl->GameConstantValues = NS::TransferPtr(MTL::FunctionConstantValues::alloc()->init());
 	for (u32 i = 0; i < constants.size(); ++i)
 	{
 		//! A bool takes 1 byte, a float or an int its 4
 		const bool set = constants[i].Bits != 0;
-		const MTL::DataType type = (MTL::DataType)constants[i].Type;
+		const MTL::DataType type = constants[i].Type == 0 ? MTL::DataTypeBool :
+				(constants[i].Type == 1 ? MTL::DataTypeFloat : MTL::DataTypeInt);
 		Impl->GameConstantValues->setConstantValue(type == MTL::DataTypeBool ?
 				(const void*)&set : &constants[i].Bits, type, (NS::UInteger)(16 + i));
 	}
@@ -2465,22 +2368,6 @@ CMetalShaderRenderer* CMetalDriver::newShaderRenderer(u32 index,
 	renderer->pipelineFor(EVT_STANDARD);
 	renderer->pipelineFor(EVT_STANDARD_PACKED);
 	return renderer;
-}
-
-
-void CMetalDriver::setViewPort(const core::rect<s32>& area, bool clipToRenderTarget)
-{
-	core::rect<s32> vp = area;
-	if (clipToRenderTarget)
-	{
-		const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
-		vp.clipAgainst(core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height));
-	}
-	if (vp.getWidth() <= 0 || vp.getHeight() <= 0)
-		return;
-
-	ViewPort = vp;
-	applyViewPort(vp);
 }
 
 

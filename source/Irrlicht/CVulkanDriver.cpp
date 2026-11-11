@@ -128,10 +128,6 @@ static const u32 VULKAN_ARENA_BYTES = 8 << 20;
 static constexpr u32 VULKAN_BUFFER_SLACK = 4096;
 //! Most bytes one draining pass moves
 static const u32 VULKAN_DRAIN_BYTES = 512 << 10;
-//! Smallest pool; pools of small classes hold more than 64 chunks
-static const u32 VULKAN_POOL_FLOOR = 64 << 10;
-//! Largest pool of up to 64 chunks: a class in little use leaves less of it unused
-static const u32 VULKAN_POOL_CAP = 256 << 10;
 //! Chunk units per kind: indices, then the 3 vertex sizes and the packed standard vertex
 static const u32 VULKAN_SHARED_UNITS[] = { 4, 36, 44, 60, sizeof(S3DVertexPacked) };
 
@@ -205,6 +201,7 @@ struct SVulkanMeshStore
 	static const u32 Kinds = std::size(VULKAN_SHARED_UNITS);
 	static constexpr u32 Frames = VULKAN_FRAMES_IN_FLIGHT;
 	static const u32 DrainBytes = VULKAN_DRAIN_BYTES;
+	static const u32 Align = VULKAN_ARENA_ALIGN;
 
 	//! Kind by vertex size, as in VULKAN_SHARED_UNITS
 	static u32 kindOf(u32 stride)
@@ -213,22 +210,7 @@ struct SVulkanMeshStore
 	}
 	static u32 chunkBytes(u32 size, u32 kind)
 	{
-		const u32 unit = VULKAN_SHARED_UNITS[kind];
-		return (DRIVER_SHARED_SIZES[size] + unit - 1) / unit * unit;
-	}
-	static u32 poolBytes(u32 size, u32 kind)
-	{
-		const u32 chunk = chunkBytes(size, kind);
-		const u32 count = core::clamp(VULKAN_POOL_CAP / chunk, 1u, 64u);
-		const u32 bytes = core::max_(chunk * count, VULKAN_POOL_FLOOR);
-		return (bytes + VULKAN_ARENA_ALIGN - 1) / VULKAN_ARENA_ALIGN * VULKAN_ARENA_ALIGN;
-	}
-	//! A chunk above 64 KB fits its data, to the arena alignment: its pool holds only it
-	static u32 exactBytes(u32 size, u32 bytes)
-	{
-		if (DRIVER_SHARED_SIZES[size] <= 65536)
-			return 0;
-		return (bytes + VULKAN_ARENA_ALIGN - 1) / VULKAN_ARENA_ALIGN * VULKAN_ARENA_ALIGN;
+		return roundUp(DRIVER_SHARED_SIZES[size], VULKAN_SHARED_UNITS[kind]);
 	}
 	static u8* mapped(const SRange& range) { return range.Arena->Buffer.Mapped + range.Base; }
 	static SHandle handle(const SRange& range) { return &range.Arena->Buffer; }
@@ -1462,12 +1444,11 @@ static bool stageTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
 	//! Vulkan requires copy offsets aligned to 4 bytes at least
 	const u32 align = (u32)core::max_(impl->Properties.limits.optimalBufferCopyOffsetAlignment,
 			(VkDeviceSize)4);
-	write.Bytes = (bytes + align - 1 + VULKAN_ARENA_ALIGN -
-			1) / VULKAN_ARENA_ALIGN * VULKAN_ARENA_ALIGN;
+	write.Bytes = roundUp(bytes + align - 1, VULKAN_ARENA_ALIGN);
 	std::tie(write.Arena, write.Base) = takeArenaRange(impl, write.Bytes);
 	if (!write.Arena)
 		return false;
-	write.Offset = (write.Base + align - 1) / align * align;
+	write.Offset = roundUp(write.Base, align);
 
 	u8* const staged = write.Arena->Buffer.Mapped + write.Offset;
 	if (pixels->getColorFormat() != ECF_A8R8G8B8 || impl->TextureFormat == VK_FORMAT_B8G8R8A8_UNORM)
@@ -1733,19 +1714,6 @@ static void releaseAll(CVulkanDriver::SImpl* impl, std::vector<SVulkanBuffer*>& 
 }
 
 
-//! ECFN_DISABLED maps to ALWAYS; depth writes go off separately
-static const VkCompareOp VULKAN_COMPARES[ECFN_NEVER + 1] = {
-	VK_COMPARE_OP_ALWAYS,           // ECFN_DISABLED
-	VK_COMPARE_OP_LESS_OR_EQUAL,    // ECFN_LESSEQUAL
-	VK_COMPARE_OP_EQUAL,            // ECFN_EQUAL
-	VK_COMPARE_OP_LESS,             // ECFN_LESS
-	VK_COMPARE_OP_NOT_EQUAL,        // ECFN_NOTEQUAL
-	VK_COMPARE_OP_GREATER_OR_EQUAL, // ECFN_GREATEREQUAL
-	VK_COMPARE_OP_GREATER,          // ECFN_GREATER
-	VK_COMPARE_OP_ALWAYS,           // ECFN_ALWAYS
-	VK_COMPARE_OP_NEVER,            // ECFN_NEVER
-};
-
 //! Factors past EBF_SRC_ALPHA_SATURATE read as zero, as OpenGL's
 static constexpr VkBlendFactor VULKAN_BLEND_FACTORS[16] = {
 	VK_BLEND_FACTOR_ZERO,                // EBF_ZERO
@@ -1759,20 +1727,6 @@ static constexpr VkBlendFactor VULKAN_BLEND_FACTORS[16] = {
 	VK_BLEND_FACTOR_DST_ALPHA,           // EBF_DST_ALPHA
 	VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA, // EBF_ONE_MINUS_DST_ALPHA
 	VK_BLEND_FACTOR_SRC_ALPHA_SATURATE,  // EBF_SRC_ALPHA_SATURATE
-};
-
-//! Core Vulkan has no factor or alpha variants of min and max, as OpenGL without their extensions
-static const VkBlendOp VULKAN_BLEND_OPERATIONS[EBO_MAX_ALPHA + 1] = {
-	VK_BLEND_OP_ADD,              // EBO_NONE
-	VK_BLEND_OP_ADD,              // EBO_ADD
-	VK_BLEND_OP_SUBTRACT,         // EBO_SUBTRACT
-	VK_BLEND_OP_REVERSE_SUBTRACT, // EBO_REVSUBTRACT
-	VK_BLEND_OP_MIN,              // EBO_MIN
-	VK_BLEND_OP_MAX,              // EBO_MAX
-	VK_BLEND_OP_MIN,              // EBO_MIN_FACTOR
-	VK_BLEND_OP_MAX,              // EBO_MAX_FACTOR
-	VK_BLEND_OP_MIN,              // EBO_MIN_ALPHA
-	VK_BLEND_OP_MAX,              // EBO_MAX_ALPHA
 };
 
 
@@ -1854,7 +1808,7 @@ static VkPipeline buildPipeline(CVulkanDriver::SImpl* impl, const SVulkanShaderP
 
 	const VkPipelineDepthStencilStateCreateInfo depth =
 			{ VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO, nullptr, 0,
-			VK_TRUE, write ? VK_TRUE : VK_FALSE, VULKAN_COMPARES[compare],
+			VK_TRUE, write ? VK_TRUE : VK_FALSE, (VkCompareOp)DRIVER_COMPARES[compare],
 			VK_FALSE, VK_FALSE, {}, {}, 0.0f, 0.0f };
 
 	VkPipelineColorBlendAttachmentState attachment = {};
@@ -1863,8 +1817,8 @@ static VkPipeline buildPipeline(CVulkanDriver::SImpl* impl, const SVulkanShaderP
 	if (blend)
 	{
 		attachment.blendEnable = VK_TRUE;
-		attachment.colorBlendOp = VULKAN_BLEND_OPERATIONS[blend >> 16];
-		attachment.alphaBlendOp = VULKAN_BLEND_OPERATIONS[blend >> 16];
+		attachment.colorBlendOp = (VkBlendOp)DRIVER_BLEND_OPERATIONS[blend >> 16];
+		attachment.alphaBlendOp = attachment.colorBlendOp;
 		attachment.srcColorBlendFactor = VULKAN_BLEND_FACTORS[blend >> 4 & 15];
 		attachment.dstColorBlendFactor = VULKAN_BLEND_FACTORS[blend & 15];
 		attachment.srcAlphaBlendFactor = VULKAN_BLEND_FACTORS[blend >> 12 & 15];
@@ -3442,41 +3396,30 @@ public:
 	}
 
 private:
-	bool setConstant(s32 index, const f32* floats, int count) IRR_OVERRIDE
+	bool writeConstant(u32 index, const f32* floats, u32 count) IRR_OVERRIDE
 	{
-		if (index < 0 || index >= (s32)Program->Uniforms.size() || !floats || count <= 0)
+		const SVulkanUniform& u = Program->Uniforms[index];
+		if (u.Texture || !u.Components)
 			return false;
 
-		bool wrote = false;
-		for (s32 i = index; i >= 0; i = Program->Uniforms[(u32)i].Next)
-		{
-			const SVulkanUniform& u = Program->Uniforms[(u32)i];
-			if (u.Texture || !u.Components)
-				continue;
-
-			std::vector<u8>& block = Values[u.Block];
-			const u32 column = u.Components / u.Columns;
-			const u32 step = u.Columns > 1 ? u.ColumnStride : 0;
-			u32 left = (u32)count;
-			const f32* from = floats;
-			for (u32 e = 0; e < u.Elements && left; ++e)
+		std::vector<u8>& block = Values[u.Block];
+		const u32 column = u.Components / u.Columns;
+		u32 left = count;
+		const f32* from = floats;
+		for (u32 e = 0; e < u.Elements && left; ++e)
+			for (u32 c = 0; c < u.Columns && left; ++c)
 			{
-				for (u32 c = 0; c < u.Columns && left; ++c)
-				{
-					const u32 at = u.Offset + e * u.Stride + c * step;
-					const u32 n = core::min_(column, left);
-					if (at + n * 4 > block.size())
-						break;
-					memcpy(&block[at], from, n * 4);
-					from += n;
-					left -= n;
-				}
+				const u32 at = u.Offset + e * u.Stride + c * u.ColumnStride;
+				const u32 n = core::min_(column, left);
+				if (at + n * 4 > block.size())
+					break;
+				memcpy(&block[at], from, n * 4);
+				from += n;
+				left -= n;
 			}
 
-			Stale[u.Block] = true;
-			wrote = true;
-		}
-		return wrote;
+		Stale[u.Block] = true;
+		return true;
 	}
 
 	u32 Key = 0;
@@ -4087,17 +4030,13 @@ bool CVulkanDriver::bindMaterialPipeline(E_VERTEX_TYPE vType, u32 topology)
 	const E_MATERIAL_TYPE base = ShaderRenderer ?
 			ShaderRenderer->baseMaterial() : Material.MaterialType;
 	const u32 blend = blendState(base);
-	//! ALPHA_CHANNEL blends and also cuts at MaterialTypeParam
-	const bool alphaTest = base == EMT_TRANSPARENT_ALPHA_CHANNEL ||
-			base == EMT_TRANSPARENT_ALPHA_CHANNEL_REF;
 
 	const CVulkanTexture* texture = static_cast<const CVulkanTexture*>(Material.getTexture(0));
 	//! An empty texture reads as opaque black, as an incomplete one in OpenGL
 	const bool textured = texture != nullptr;
-	//! Alpha-tested materials take alpha from the texture alone
-	const u32 alphaSource = textured && alphaTest ? 1 : 0;
-	const VkPipeline pipeline = pipelineFor(impl, 0, VULKAN_FIXED_PROGRAM, vType, topology, blend,
-			textured, alphaTest, cull, compare, write, Material.Wireframe, alphaSource);
+	const VkPipeline pipeline = pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, vType, topology,
+			blend, textured, alphaTested(base), cull, compare, write, Material.Wireframe,
+			alphaSourceFor(base, textured));
 	if (!pipeline)
 		return false;
 	bindPipeline(impl, pipeline);
@@ -4208,26 +4147,13 @@ void CVulkanDriver::deleteHardwareBuffer(CNullDriver::SHWBufferLink* link)
 }
 
 
-void CVulkanDriver::drawVertexPrimitiveList(const void* vertices, u32 vertexCount,
-		const void* indexList, u32 primitiveCount, E_VERTEX_TYPE vType,
-		scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType)
+void CVulkanDriver::drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
+		u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType)
 {
 	SImpl* impl = Impl;
-	if (!primitiveCount || !vertexCount || !checkPrimitiveCount(primitiveCount))
+	if (!openPass())
 		return;
 
-	CNullDriver::drawVertexPrimitiveList(vertices, vertexCount, indexList, primitiveCount,
-			vType, pType, iType);
-
-	if (!vertices || !indexList || !MaterialVisible || !openPass())
-		return;
-
-	if (pType == scene::EPT_LINES)
-		return drawLineList(vertices, vertexCount, indexList, primitiveCount, vType, iType);
-	if (pType != scene::EPT_TRIANGLES)
-		return;
-
-	const u32 indexCount = primitiveCount * 3;
 	const u32 stride = getVertexPitchFromType(vType);
 	const u32 indexWidth = iType == EIT_32BIT ? 4 : 2;
 	const auto [vertexBuffer, vertexAt] = stageInto(impl, vertices, vertexCount * stride);
@@ -4322,7 +4248,7 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 	const VkPipeline pipeline = pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
 			VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, alpha || alphaChannel ? DRIVER_BLEND_ALPHA : 0,
 			textured, false, 0, ECFN_DISABLED, false, false,
-			textured && alpha && !alphaChannel ? 2 : 0);
+			alphaSource2D(textured, alpha, alphaChannel));
 	if (!pipeline)
 		return;
 	bindPipeline(impl, pipeline);
@@ -4367,21 +4293,15 @@ void CVulkanDriver::draw3DLine(const core::vector3df& start, const core::vector3
 	if (!MaterialVisible || !openPass())
 		return;
 
-	S3DVertex line[4] = { S3DVertex(start.X, start.Y, start.Z, 0, 0, 1, color, 0, 0),
-			S3DVertex(end.X, end.Y, end.Z, 0, 0, 1, color, 0, 0) };
-
-	const bool quad = Material.Thickness > 1.0f && thickLineQuad(Matrices[ETS_PROJECTION],
-			Matrices[ETS_VIEW], Matrices[ETS_WORLD], ViewPort, start, end, Material.Thickness,
-			color, line);
-
-	const u32 count = quad ? 4 : 2;
+	S3DVertex line[4];
+	const u32 count = lineVertices(ViewPort, start, end, color, line);
 	const auto [vertexBuffer, vertexAt] = stageInto(impl, line, count * sizeof(S3DVertex));
 	if (!vertexBuffer)
 		return;
 
 	//! No culling: the quad's winding flips with the line's direction
 	const VkPipeline pipeline = pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
-			quad ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
+			count == 4 ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
 			color.getAlpha() < 255 ? DRIVER_BLEND_ALPHA : 0, false, false,
 			0, depthCompare(), depthWrite(), false);
 	if (!pipeline)
@@ -4492,28 +4412,8 @@ bool CVulkanDriver::addPrecompiledShader(const c8* name, const void* vertexProgr
 }
 
 
-void CVulkanDriver::setPrecompiledConstant(u32 id, bool value)
-{
-	setGameConstant(id, value ? VK_TRUE : VK_FALSE);
-}
-
-
-void CVulkanDriver::setPrecompiledConstant(u32 id, f32 value)
-{
-	u32 bits;
-	memcpy(&bits, &value, sizeof(bits));
-	setGameConstant(id, bits);
-}
-
-
-void CVulkanDriver::setPrecompiledConstant(u32 id, s32 value)
-{
-	setGameConstant(id, (u32)value);
-}
-
-
 //! The game's constants live in the pipelines: a new value remakes them all
-void CVulkanDriver::setGameConstant(u32 id, u32 bits)
+void CVulkanDriver::setGameConstant(u32 id, u32 bits, u32)
 {
 	SImpl* impl = Impl;
 	if (id < 16)
@@ -4551,19 +4451,8 @@ CVulkanShaderRenderer* CVulkanDriver::newShaderRenderer(u32 index,
 }
 
 
-void CVulkanDriver::setViewPort(const core::rect<s32>& area, bool clipToRenderTarget)
+void CVulkanDriver::applyViewPort(const core::rect<s32>& vp)
 {
-	core::rect<s32> vp = area;
-	if (clipToRenderTarget)
-	{
-		const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
-		vp.clipAgainst(core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height));
-	}
-	if (vp.getWidth() <= 0 || vp.getHeight() <= 0)
-		return;
-
-	ViewPort = vp;
-
 	SImpl* impl = Impl;
 	if (!impl->Encoding)
 		return;
@@ -4574,11 +4463,9 @@ void CVulkanDriver::setViewPort(const core::rect<s32>& area, bool clipToRenderTa
 			(f32)r.getWidth(), -(f32)r.getHeight(), 0.0f, 1.0f };
 	impl->Vk.vkCmdSetViewport(impl->commands(), 0, 1, &port);
 
+	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
 	if (!impl->BoundScissor)
-	{
-		const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
 		setScissor(impl, core::recti(0, 0, (s32)target.Width, (s32)target.Height));
-	}
 }
 
 
