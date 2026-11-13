@@ -382,6 +382,12 @@ namespace video
 		\return Pointer to the newly created texture. 	*/
 		virtual ITexture* addTextureCubemap(const irr::u32 sideLen, const io::path& name, ECOLOR_FORMAT format = ECF_A8R8G8B8) = 0;
 
+		//! The joint matrices a vertex shader skins the following draws with, none after them
+		virtual void setJointMatrices(const core::matrix4* matrices, u32 count) = 0;
+
+		//! The matrices setJointMatrices() gave and their count
+		virtual const core::matrix4* getJointMatrices(u32& count) const = 0;
+
 		//! Adds a new render target texture to the texture cache.
 		/** \param size Size of the texture, in pixels. Width and
 		height should be a power of two (e.g. 64, 128, 256, 512, ...)

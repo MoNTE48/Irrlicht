@@ -38,6 +38,7 @@ CAnimatedMeshSceneNode::CAnimatedMeshSceneNode(IAnimatedMesh* mesh,
 	CurrentFrameNr(0.f), LastTimeMs(0),
 	TransitionTime(0), Transiting(0.f), TransitingBlend(0.f),
 	JointMode(EJUOR_NONE), JointsUsed(false),
+	PoseOnRenderOnly(mgr && mgr->getParameters()->getAttributeAsBool(SKINNED_POSE_ON_RENDER_ONLY)),
 	Looping(true), ReadOnlyMaterials(false), RenderFromIdentity(false),
 	LoopCallBack(0), PassCount(0), Shadow(0), MD3Special(0)
 {
@@ -254,6 +255,13 @@ void CAnimatedMeshSceneNode::updateJointsForCurrentFrame()
 #ifdef _IRR_COMPILE_WITH_SKINNED_MESH_SUPPORT_
 	CSkinnedMesh* skinnedMesh = static_cast<CSkinnedMesh*>(Mesh);
 
+	// No joints to update: render() poses the mesh for a drawn node
+	if (PoseOnRenderOnly && JointMode == EJUOR_NONE)
+	{
+		Box = skinnedMesh->getAnimationBoundingBox();
+		return;
+	}
+
 	// EJUOR_CONTROL takes the pose from bone nodes
 	if (JointMode == EJUOR_CONTROL)
 		skinnedMesh->transferJointsToMesh(JointChildSceneNodes);
@@ -331,6 +339,12 @@ void CAnimatedMeshSceneNode::render()
 
 	driver->setTransform(video::ETS_WORLD, AbsoluteTransformation);
 
+	//! A mesh a shader skins gives it the joints' matrices for these draws
+	u32 joints = 0;
+	const core::matrix4* matrices = Mesh->getMeshType() == EAMT_SKINNED ?
+			static_cast<ISkinnedMesh*>(Mesh)->getSkinningMatrices(joints) : 0;
+	driver->setJointMatrices(matrices, joints);
+
 	if (Shadow && PassCount==1)
 		Shadow->updateShadowVolumes();
 
@@ -385,6 +399,7 @@ void CAnimatedMeshSceneNode::render()
 		}
 	}
 
+	driver->setJointMatrices(0, 0);
 	driver->setTransform(video::ETS_WORLD, AbsoluteTransformation);
 
 	// for debug purposes only:

@@ -1933,8 +1933,13 @@ public:
 					samplerFor(impl, Driver->Material.TextureLayer[(u32)Layers[i]],
 					Driver->Material.UseMipMaps, !texture || texture->filterable());
 
-			//! Only slot 0 has a bind mark
-			if (u.Index == 0)
+			//! Only the fragment slot 0 has a bind mark
+			if (!u.Fragment)
+			{
+				impl->Encoder->setVertexTexture(handle ? handle : impl->Black.get(), u.Index);
+				impl->Encoder->setVertexSamplerState(sampler, u.Index);
+			}
+			else if (u.Index == 0)
 			{
 				impl->bindTexture(handle);
 				impl->bindSampler(sampler);

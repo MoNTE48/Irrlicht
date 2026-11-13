@@ -97,7 +97,8 @@ CSkinnedMesh::CSkinnedMesh()
 	LastAnimatedFrame(-1), SkinnedLastFrame(false),
 	InterpolationMode(EIM_LINEAR),
 	HasAnimation(false), PreparedForSkinning(false),
-	AnimateNormals(true), HardwareSkinning(false), JointBoxesBuilt(false)
+	AnimateNormals(true), HardwareSkinning(false), SkinListsBuilt(false), WeightsNormalized(false),
+	PoseMoved(false), MaxInfluences(0), JointBoxesBuilt(false), AnimationBoxBuilt(false)
 {
 	#ifdef _DEBUG
 	setDebugName("CSkinnedMesh");
@@ -532,29 +533,23 @@ void CSkinnedMesh::skinMesh()
 	//-----------------
 
 	SkinnedLastFrame=true;
+
+	//rigid animation
+	for (u32 i=0; i<AllJoints.size(); ++i)
+	{
+		for (u32 j=0; j<AllJoints[i]->AttachedMeshes.size(); ++j)
+		{
+			SSkinMeshBuffer* Buffer=(*SkinningBuffers)[ AllJoints[i]->AttachedMeshes[j] ];
+			Buffer->Transformation=AllJoints[i]->GlobalAnimatedMatrix;
+		}
+	}
+
 	if (!HardwareSkinning)
 	{
 		//Software skin....
 		u32 i;
 
-		//rigid animation
-		for (i=0; i<AllJoints.size(); ++i)
-		{
-			for (u32 j=0; j<AllJoints[i]->AttachedMeshes.size(); ++j)
-			{
-				SSkinMeshBuffer* Buffer=(*SkinningBuffers)[ AllJoints[i]->AttachedMeshes[j] ];
-				Buffer->Transformation=AllJoints[i]->GlobalAnimatedMatrix;
-			}
-		}
-
-		//clear skinning helper array
-		for (i=0; i<Vertices_Moved.size(); ++i)
-			for (u32 j=0; j<Vertices_Moved[i].size(); ++j)
-				Vertices_Moved[i][j]=false;
-
-		//skin starting with the root joints
-		for (i=0; i<RootJoints.size(); ++i)
-			skinJoint(RootJoints[i], 0);
+		skinJoints();
 
 		for (i=0; i<SkinningBuffers->size(); ++i)
 			(*SkinningBuffers)[i]->setDirty(EBT_VERTEX);
@@ -563,57 +558,68 @@ void CSkinnedMesh::skinMesh()
 }
 
 
-void CSkinnedMesh::skinJoint(SJoint *joint, SJoint *parentJoint)
+void CSkinnedMesh::skinJoints()
 {
-	if (joint->Weights.size())
+	if (!SkinListsBuilt)
+		buildSkinLists();
+	PoseMoved = true;
+	core::array<SSkinMeshBuffer*>& buffers = *SkinningBuffers;
+	SkinFirst.resize(buffers.size());
+	SkinPitch.resize(buffers.size());
+	for (u32 b = 0; b < buffers.size(); ++b)
 	{
-		//Find this joints pull on vertices...
-		core::matrix4 jointVertexPull(core::matrix4::EM4CONST_NOTHING);
-		jointVertexPull.setbyproduct(joint->GlobalAnimatedMatrix, joint->GlobalInversedMatrix);
+		SkinFirst[b] = buffers[b]->getVertexCount() ? buffers[b]->getVertex(0) : 0;
+		SkinPitch[b] = video::getVertexPitchFromType(buffers[b]->getVertexType());
+	}
+	//! A vertex by its buffer and index, without a virtual call per weight
+	const auto vertexAt = [this](u32 buffer, u32 index)
+	{
+		u8* const first = (u8*)(void*)SkinFirst[buffer];
+		return (video::S3DVertex*)(void*)(first + index * SkinPitch[buffer]);
+	};
 
-		core::vector3df thisVertexMove, thisNormalMove;
-
-		core::array<scene::SSkinMeshBuffer*> &buffersUsed=*SkinningBuffers;
-
-		//Skin Vertices Positions and Normals...
-		for (u32 i=0; i<joint->Weights.size(); ++i)
+	//! A weight alone on its vertex moves it by its joint's matrix
+	SkinPulls.resize(AllJoints.size());
+	for (u32 j = 0; j < SoleWeights.size(); ++j)
+	{
+		if (!AllJoints[j]->Weights.size())
+			continue;
+		SkinPulls[j].setbyproduct(AllJoints[j]->GlobalAnimatedMatrix, AllJoints[j]->GlobalInversedMatrix);
+		//! A copy stays in registers: stores to the vertices could alias the array
+		const core::matrix4 pull(SkinPulls[j]);
+		for (const SSoleWeight& weight : SoleWeights[j])
 		{
-			SWeight& weight = joint->Weights[i];
-
-			// Pull this vertex...
-			jointVertexPull.transformVect(thisVertexMove, weight.StaticPos);
-
+			video::S3DVertex* vertex = vertexAt(weight.Buffer, weight.Vertex);
+			pull.transformVect(vertex->Pos, weight.Pos);
 			if (AnimateNormals)
-				jointVertexPull.rotateVect(thisNormalMove, weight.StaticNormal);
-
-			if (! (*(weight.Moved)) )
-			{
-				*(weight.Moved) = true;
-
-				buffersUsed[weight.buffer_id]->getVertex(weight.vertex_id)->Pos = thisVertexMove * weight.strength;
-
-				if (AnimateNormals)
-					buffersUsed[weight.buffer_id]->getVertex(weight.vertex_id)->Normal = thisNormalMove * weight.strength;
-
-				//*(weight._Pos) = thisVertexMove * weight.strength;
-			}
-			else
-			{
-				buffersUsed[weight.buffer_id]->getVertex(weight.vertex_id)->Pos += thisVertexMove * weight.strength;
-
-				if (AnimateNormals)
-					buffersUsed[weight.buffer_id]->getVertex(weight.vertex_id)->Normal += thisNormalMove * weight.strength;
-
-				//*(weight._Pos) += thisVertexMove * weight.strength;
-			}
-
-			buffersUsed[weight.buffer_id]->boundingBoxNeedsRecalculated();
+				pull.rotateVect(vertex->Normal, weight.Normal);
 		}
 	}
+	//! The others move once by the blend of their joints' matrices
+	for (const SSkinVertex& v : SkinVertices)
+	{
+		const SSkinTerm* t = &SkinTerms[v.First];
+		core::matrix4 m(SkinPulls[t[0].Joint] * t[0].Strength);
+		for (u32 c = 1; c < v.Count; ++c)
+			m += SkinPulls[t[c].Joint] * t[c].Strength;
+		video::S3DVertex* vertex = vertexAt(v.Buffer, v.Vertex);
+		m.transformVect(vertex->Pos, v.Base->StaticPos);
+		if (AnimateNormals)
+			m.rotateVect(vertex->Normal, v.Base->StaticNormal);
+	}
 
-	//Skin all children
-	for (u32 j=0; j<joint->Children.size(); ++j)
-		skinJoint(joint->Children[j], joint);
+	//! The moved buffers' boxes, with no recalculation left for later
+	for (u32 b = 0; b < buffers.size(); ++b)
+	{
+		const u32 count = buffers[b]->getVertexCount();
+		if (!count || b >= SkinWeighted.size() || !SkinWeighted[b])
+			continue;
+		core::aabbox3df box(SkinFirst[b]->Pos);
+		for (u32 i = 1; i < count; ++i)
+			box.addInternalPoint(vertexAt(b, i)->Pos);
+		buffers[b]->BoundingBox = box;
+		buffers[b]->BoundingBoxNeedsRecalculated = false;
+	}
 }
 
 
@@ -829,6 +835,14 @@ void CSkinnedMesh::refreshJointCache()
 			joint->Weights[j].StaticNormal = LocalBuffers[buffer_id]->getVertex(vertex_id)->Normal;
 		}
 	}
+	//! The weights alone on their vertex keep their own copy
+	for (std::vector<SSoleWeight>& soles : SoleWeights)
+		for (SSoleWeight& sole : soles)
+		{
+			const video::S3DVertex* vertex = LocalBuffers[sole.Buffer]->getVertex(sole.Vertex);
+			sole = { sole.Vertex, sole.Buffer, vertex->Pos, vertex->Normal };
+		}
+	PoseMoved = false;
 }
 
 void CSkinnedMesh::resetAnimation()
@@ -847,7 +861,98 @@ void CSkinnedMesh::resetAnimation()
 	}
 	SkinnedLastFrame = false;
 	LastAnimatedFrame = -1;
+	PoseMoved = false;
 }
+
+bool CSkinnedMesh::prepareShaderSkinning(u32 maxJoints)
+{
+	if (HardwareSkinning)
+		return !SkinJoints.empty();
+
+	core::array<SJoint*> joints;
+	for (u32 i = 0; i < AllJoints.size(); ++i)
+		if (AllJoints[i]->Weights.size())
+			joints.push_back(AllJoints[i]);
+	if (!HasAnimation || joints.empty() || joints.size() > maxJoints)
+		return false;
+	//! A vertex moved by more than 3 joints is left to the processor, the shader takes 3
+	if (MaxInfluences > 3)
+		return false;
+	if (!MaxInfluences)
+	{
+		std::vector<std::vector<u8>> counts(LocalBuffers.size());
+		for (u32 b = 0; b < LocalBuffers.size(); ++b)
+			counts[b].resize(LocalBuffers[b]->getVertexCount());
+		for (u32 k = 0; k < joints.size(); ++k)
+			for (u32 w = 0; w < joints[k]->Weights.size(); ++w)
+			{
+				const SWeight& weight = joints[k]->Weights[w];
+				if (weight.strength > 0.f && ++counts[weight.buffer_id][weight.vertex_id] > 3)
+					return false;
+			}
+	}
+
+	// Vertices no skinning moved are in the static pose already
+	if (PoseMoved)
+		setHardwareSkinning(true);
+	else
+		HardwareSkinning = true;
+	//! Tangents a loader made would read as weights
+	for (u32 b = 0; b < LocalBuffers.size(); ++b)
+	{
+		if (LocalBuffers[b]->VertexType != video::EVT_TANGENTS)
+		{
+			LocalBuffers[b]->Vertices_Tangents.reallocate(LocalBuffers[b]->getVertexCount());
+			LocalBuffers[b]->convertToTangents();
+			continue;
+		}
+		for (u32 v = 0; v < LocalBuffers[b]->Vertices_Tangents.size(); ++v)
+		{
+			LocalBuffers[b]->Vertices_Tangents[v].Tangent.set(0.f, 0.f, 0.f);
+			LocalBuffers[b]->Vertices_Tangents[v].Binormal.set(0.f, 0.f, 0.f);
+		}
+	}
+	//! Each weight takes a free slot of its vertex; finalize() made them add up to 1
+	for (u32 k = 0; k < joints.size(); ++k)
+	{
+		for (u32 w = 0; w < joints[k]->Weights.size(); ++w)
+		{
+			const SWeight& weight = joints[k]->Weights[w];
+			if (weight.strength <= 0.f)
+				continue;
+			video::S3DVertexTangents& vertex =
+					LocalBuffers[weight.buffer_id]->Vertices_Tangents[weight.vertex_id];
+			f32* weights = &vertex.Tangent.X;
+			u32 slot = 0;
+			while (slot < 3 && weights[slot] > 0.f)
+				++slot;
+			if (slot == 3)
+				continue;
+			weights[slot] = weight.strength;
+			(&vertex.Binormal.X)[slot] = (f32)k;
+		}
+	}
+	for (u32 b = 0; b < LocalBuffers.size(); ++b)
+	{
+		LocalBuffers[b]->setHardwareMappingHint(EHM_STATIC);
+		LocalBuffers[b]->setDirty();
+		LocalBuffers[b]->recalculateBoundingBox();
+	}
+	SkinJoints = joints;
+	SkinMatrices.set_used(joints.size());
+	return true;
+}
+
+
+const core::matrix4* CSkinnedMesh::getSkinningMatrices(u32& count)
+{
+	count = SkinJoints.size();
+	for (u32 k = 0; k < count; ++k)
+		SkinMatrices[k].setbyproduct(SkinJoints[k]->GlobalAnimatedMatrix,
+				SkinJoints[k]->GlobalInversedMatrix);
+	return count ? SkinMatrices.const_pointer() : 0;
+}
+
 
 void CSkinnedMesh::calculateGlobalMatrices(SJoint *joint,SJoint *parentJoint)
 {
@@ -960,12 +1065,6 @@ void CSkinnedMesh::checkForAnimation()
 			}
 		}
 
-		//An array used in skinning
-
-		for (i=0; i<Vertices_Moved.size(); ++i)
-			for (j=0; j<Vertices_Moved[i].size(); ++j)
-				Vertices_Moved[i][j] = false;
-
 		// For skinning: cache weight values for speed
 
 		for (i=0; i<AllJoints.size(); ++i)
@@ -976,7 +1075,6 @@ void CSkinnedMesh::checkForAnimation()
 				const u16 buffer_id=joint->Weights[j].buffer_id;
 				const u32 vertex_id=joint->Weights[j].vertex_id;
 
-				joint->Weights[j].Moved = &Vertices_Moved[buffer_id] [vertex_id];
 				joint->Weights[j].StaticPos = LocalBuffers[buffer_id]->getVertex(vertex_id)->Pos;
 				joint->Weights[j].StaticNormal = LocalBuffers[buffer_id]->getVertex(vertex_id)->Normal;
 
@@ -985,13 +1083,77 @@ void CSkinnedMesh::checkForAnimation()
 		}
 
 		// normalize weights
-		normalizeWeights();
+		if (!WeightsNormalized)
+			normalizeWeights();
+		SkinListsBuilt = false;
 	}
 	SkinnedLastFrame=false;
 }
 
+
+void CSkinnedMesh::buildSkinLists()
+{
+	u32 i, j;
+	//! The buffers a weight moves; normalizing drops weights, so the lists come after it
+	SkinWeighted.assign(LocalBuffers.size(), 0);
+	for (i = 0; i < AllJoints.size(); ++i)
+		for (j = 0; j < AllJoints[i]->Weights.size(); ++j)
+			SkinWeighted[AllJoints[i]->Weights[j].buffer_id] = 1;
+
+	//! How many weights move each vertex, counted up to 2
+	std::vector<std::vector<u8> > movers(LocalBuffers.size());
+	for (i = 0; i < LocalBuffers.size(); ++i)
+		movers[i].assign(LocalBuffers[i]->getVertexCount(), 0);
+	for (i = 0; i < AllJoints.size(); ++i)
+		for (j = 0; j < AllJoints[i]->Weights.size(); ++j)
+		{
+			const SWeight& weight = AllJoints[i]->Weights[j];
+			u8& count = movers[weight.buffer_id][weight.vertex_id];
+			count = count < 2 ? count + 1 : 2;
+		}
+
+	SoleWeights.clear();
+	SoleWeights.resize(AllJoints.size());
+	//! The vertices more than one weight moves, each with its joints and their strengths
+	using STerms = std::vector<std::pair<u32, SWeight*> >;
+	std::vector<std::vector<STerms> > others(LocalBuffers.size());
+	for (i = 0; i < LocalBuffers.size(); ++i)
+		others[i].resize(LocalBuffers[i]->getVertexCount());
+	for (i = 0; i < AllJoints.size(); ++i)
+		for (j = 0; j < AllJoints[i]->Weights.size(); ++j)
+		{
+			SWeight& weight = AllJoints[i]->Weights[j];
+			if (movers[weight.buffer_id][weight.vertex_id] == 1 && weight.strength == 1.f)
+				SoleWeights[i].push_back({ weight.vertex_id, weight.buffer_id, weight.StaticPos,
+						weight.StaticNormal });
+			else if (weight.strength > 0.f)
+				others[weight.buffer_id][weight.vertex_id].push_back({ i, &weight });
+		}
+	for (std::vector<SSoleWeight>& soles : SoleWeights)
+		soles.shrink_to_fit();
+	SkinVertices.clear();
+	SkinTerms.clear();
+	for (i = 0; i < others.size(); ++i)
+		for (j = 0; j < others[i].size(); ++j)
+		{
+			if (others[i][j].empty())
+				continue;
+			SkinVertices.push_back({ j, (u16)i, (u32)others[i][j].size(),
+					(u32)SkinTerms.size(), others[i][j][0].second });
+			for (const auto& term : others[i][j])
+				SkinTerms.push_back({ term.first, term.second->strength });
+		}
+	SkinListsBuilt = true;
+}
+
 //! called by loader after populating with mesh and bone data
 void CSkinnedMesh::finalize()
+{
+	finalize(true);
+}
+
+
+void CSkinnedMesh::finalize(bool cleanKeys)
 {
 	os::Printer::log("Skinned Mesh - finalize", ELL_DEBUG);
 	u32 i;
@@ -1000,6 +1162,7 @@ void CSkinnedMesh::finalize()
 	LastAnimatedFrame=-1;
 	SkinnedLastFrame=false;
 	JointBoxesBuilt=false;
+	AnimationBoxBuilt=false;
 
 	//calculate bounding box
 	for (i=0; i<LocalBuffers.size(); ++i)
@@ -1041,17 +1204,9 @@ void CSkinnedMesh::finalize()
 		AllJoints[i]->UseAnimationFrom=AllJoints[i];
 	}
 
-	//Set array sizes...
-
-	for (i=0; i<LocalBuffers.size(); ++i)
-	{
-		Vertices_Moved.push_back( core::array<bool>() );
-		Vertices_Moved[i].set_used(LocalBuffers[i]->getVertexCount());
-	}
-
 	checkForAnimation();
 
-	if (HasAnimation)
+	if (HasAnimation && cleanKeys)
 	{
 		irr::u32 redundantPosKeys = 0;
 		irr::u32 unorderedPosKeys = 0;
@@ -1202,6 +1357,38 @@ void CSkinnedMesh::finalize()
 }
 
 
+void CSkinnedMesh::finalizeBaked(u32 maxInfluences, const core::aabbox3df& animationBox,
+		const core::array<SJointBox>& jointBoxes)
+{
+	// As the B3D loader makes them
+	for (u32 j = 0; j < AllJoints.size(); ++j)
+	{
+		SJoint* joint = AllJoints[j];
+		core::matrix4 position, rotation, scale;
+		position.setTranslation(joint->Animatedposition);
+		scale.setScale(joint->Animatedscale);
+		joint->Animatedrotation.getMatrix_transposed(rotation);
+		joint->LocalMatrix = position * rotation * scale;
+	}
+	MaxInfluences = (u8)core::min_(maxInfluences, 255u);
+	WeightsNormalized = true;
+	finalize(false);
+	JointBoxes = jointBoxes;
+	resetAttachedTo();
+	JointBoxesBuilt = true;
+	AnimationBox = animationBox;
+	AnimationBoxBuilt = true;
+}
+
+
+void CSkinnedMesh::resetAttachedTo()
+{
+	AttachedTo.set_used(LocalBuffers.size());
+	for (u32 b = 0; b < AttachedTo.size(); ++b)
+		AttachedTo[b] = -1;
+}
+
+
 //! Box vertices per joint in bind space and the unpulled ones
 void CSkinnedMesh::buildJointBoxes()
 {
@@ -1209,14 +1396,11 @@ void CSkinnedMesh::buildJointBoxes()
 	JointBoxes.clear();
 
 	const u32 bufferCount = LocalBuffers.size();
-	AttachedTo.set_used(bufferCount);
+	resetAttachedTo();
 
-	std::vector<std::vector<bool>> pulled(bufferCount);
+	std::vector<std::vector<u8>> pulled(bufferCount);
 	for (u32 b = 0; b < bufferCount; ++b)
-	{
-		AttachedTo[b] = -1;
 		pulled[b].assign(LocalBuffers[b]->getVertexCount(), false);
-	}
 
 	for (u32 j = 0; j < AllJoints.size(); ++j)
 	{
@@ -1298,6 +1482,31 @@ core::aabbox3d<f32> CSkinnedMesh::getJointBoundingBox()
 	}
 
 	return empty ? BoundingBox : box;
+}
+
+
+core::aabbox3d<f32> CSkinnedMesh::getAnimationBoundingBox()
+{
+	if (!HasAnimation)
+		return BoundingBox;
+	// Nodes pose the mesh again before they read it, so the last pose here harms none
+	if (!AnimationBoxBuilt)
+	{
+		// Our models have up to 1738 frames; a file with a key far out gets 4096 samples, not
+		// billions of poses
+		const u32 count = getFrameCount();
+		const u32 step = count > 4096 ? (count + 4095) / 4096 : 1;
+		for (u32 frame = 0; frame < count; frame += step)
+		{
+			animateMesh((f32)frame, 1.f);
+			if (frame == 0)
+				AnimationBox = getJointBoundingBox();
+			else
+				AnimationBox.addInternalBox(getJointBoundingBox());
+		}
+		AnimationBoxBuilt = true;
+	}
+	return AnimationBox;
 }
 
 
@@ -1385,6 +1594,7 @@ CSkinnedMesh::SWeight *CSkinnedMesh::addWeight(SJoint *joint)
 	if (!joint)
 		return 0;
 
+	MaxInfluences = 0;
 	joint->Weights.push_back(SWeight());
 	return &joint->Weights.getLast();
 }

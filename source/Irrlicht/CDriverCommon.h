@@ -953,6 +953,7 @@ public:
 		case EVDF_TEXTURE_NPOT:
 		case EVDF_TEXTURE_NSQUARE:
 		case EVDF_VERTEX_BUFFER_OBJECT:
+		case EVDF_SHADER_SKINNING:
 			return true;
 		//! GLSL only with prebuilt programs
 		case EVDF_ARB_GLSL:

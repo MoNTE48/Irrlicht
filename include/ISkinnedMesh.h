@@ -86,6 +86,16 @@ namespace scene
 		//! Moves the mesh into static position.
 		virtual void resetAnimation() = 0;
 
+		//! Prepares the mesh for a vertex shader to skin: the static pose, and in each vertex the
+		//! indices of up to 3 joints in its binormal and their weights in its tangent
+		/** \return False for a mesh with more joints of weights than maxJoints, which the processor
+		goes on skinning. */
+		virtual bool prepareShaderSkinning(u32 maxJoints) = 0;
+
+		//! The matrices of the joints with weights, in the order of the indices in the vertices
+		/** Valid after skinMesh(); none for a mesh the processor skins. */
+		virtual const core::matrix4* getSkinningMatrices(u32& count) = 0;
+
 		//! A vertex weight
 		struct SWeight
 		{
@@ -101,7 +111,6 @@ namespace scene
 		private:
 			//! Internal members used by CSkinnedMesh
 			friend class CSkinnedMesh;
-			bool *Moved;
 			core::vector3df StaticPos;
 			core::vector3df StaticNormal;
 		};
@@ -199,6 +208,20 @@ namespace scene
 
 		//! loaders should call this after populating the mesh
 		virtual void finalize() = 0;
+
+		//! A box of the vertices of one buffer a joint pulls, in the joint's space; Joint ~0u boxes
+		//! the buffer's vertices no joint pulls, as they lie
+		struct SJointBox
+		{
+			u32 Joint;
+			u32 Buffer;
+			core::aabbox3d<f32> Box;
+		};
+
+		//! finalize() for a baked mesh, whose keys are clean and weights add up to 1: the joints'
+		//! matrices come from their rest pose, the most weights of a vertex and the boxes are given
+		virtual void finalizeBaked(u32 maxInfluences, const core::aabbox3df& animationBox,
+				const core::array<SJointBox>& jointBoxes) = 0;
 
 		//! Adds a new meshbuffer to the mesh, access it as last one
 		virtual SSkinMeshBuffer* addMeshBuffer() = 0;

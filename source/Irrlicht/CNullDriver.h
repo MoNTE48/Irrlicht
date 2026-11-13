@@ -105,6 +105,18 @@ namespace video
 
 		virtual ITexture* addTextureCubemap(const irr::u32 sideLen, const io::path& name, ECOLOR_FORMAT format = ECF_A8R8G8B8) IRR_OVERRIDE;
 
+		virtual void setJointMatrices(const core::matrix4* matrices, u32 count) IRR_OVERRIDE
+		{
+			JointMatrices = matrices;
+			JointCount = matrices ? count : 0;
+		}
+
+		virtual const core::matrix4* getJointMatrices(u32& count) const IRR_OVERRIDE
+		{
+			count = JointCount;
+			return JointMatrices;
+		}
+
 		virtual bool setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColor clearColor = SColor(255,0,0,0),
 			f32 clearDepth = 1.f, u8 clearStencil = 0) IRR_OVERRIDE;
 
@@ -821,6 +833,10 @@ namespace video
 			virtual void regenerateMipMapLevels(void* data = 0, u32 layer = 0) IRR_OVERRIDE {}
 		};
 		core::array<SSurface> Textures;
+
+		//! The joint matrices of the skinned draws under way
+		const core::matrix4* JointMatrices = 0;
+		u32 JointCount = 0;
 
 		struct SOccQuery
 		{

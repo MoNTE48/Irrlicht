@@ -193,6 +193,8 @@ namespace scene
 		//0-unused, 1-get joints only, 2-set joints only, 3-move and set
 		E_JOINT_UPDATE_ON_RENDER JointMode;
 		bool JointsUsed;
+		//! Poses the skinned mesh only in render() while no joints are updated
+		bool PoseOnRenderOnly;
 
 		bool Looping;
 		bool ReadOnlyMaterials;

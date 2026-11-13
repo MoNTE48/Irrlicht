@@ -111,6 +111,8 @@ static constexpr u32 VULKAN_RING_2D_BYTES = 512 << 10;
 
 //! Bytes a uniform block binding covers, for every stage
 static constexpr u32 VULKAN_UNIFORM_RANGE = 1024;
+//! Bytes the binding of a vertex stage's named block covers: 64 joints of a skinned mesh
+static constexpr u32 VULKAN_JOINT_RANGE = 4096;
 
 //! Texture bindings per draw
 static constexpr u32 VULKAN_LAYERS = 3;
@@ -293,8 +295,8 @@ struct SVulkanTextureWrite
 struct SVulkanUniform
 {
 	core::stringc Name;
-	//! 0 vertex, 1 fragment
-	u32 Stage = 0;
+	//! Its block: 0 the vertex stage's, 1 the fragment stage's, 2 the vertex stage's named one
+	u32 Block = 0;
 	u32 Offset = 0;
 	//! Floats per element, and their layout in the block
 	u32 Components = 0;
@@ -316,7 +318,8 @@ struct SVulkanShaderProgram
 	core::stringc Name;
 	VkShaderModule Modules[2] = {};
 	core::array<SVulkanUniform> Uniforms;
-	u32 BlockBytes[2] = {};
+	//! Bytes of each block, none for a block the program lacks
+	u32 BlockBytes[3] = {};
 	//! Locations the vertex stage reads, a bit each
 	u32 Inputs = 0;
 };
@@ -352,7 +355,8 @@ static u32 inputLocations(const u32* words, size_t count)
 }
 
 
-//! Reflects a stage; block to set <stage>, textures to set 2
+//! Reflects a stage; its block to set <stage>, textures to set 2, a named block of the vertex
+//! stage to set 3: the joints of a skinned mesh
 static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgram* program,
 		u32& textures)
 {
@@ -435,16 +439,25 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 		if (pointer.Op != 32)
 			continue;
 
-		//! Only the stage's uniform block and its textures
+		//! Only uniform blocks and textures
 		const SType& pointee = types[pointer.B];
 		const bool block = pointer.A == 2 && pointee.Op == 30;
 		if (!block && (pointer.A != 0 || pointee.Op != 27))
 			continue;
 
+		//! -R gathers the loose constants into a block without a name; a named block has one
+		const bool named = block && !names[id].empty();
+		if (named && (stage != 0 || program->BlockBytes[2] || pointee.Members.size() != 1))
+			return false;
+		const u32 index = named ? 2 : stage;
+		//! Fragment textures bind from the first slot, vertex ones from the last: a stage binds alike
+		//! in every program
+		const u32 slot = stage ? textures : VULKAN_LAYERS - 1 - textures;
+
 		if (const auto binding = bindings.find(id); binding != bindings.end())
-			words[binding->second] = block ? 0 : textures;
+			words[binding->second] = block ? 0 : slot;
 		if (const auto set = sets.find(id); set != sets.end())
-			words[set->second] = block ? stage : 2;
+			words[set->second] = named ? 3 : block ? stage : 2;
 
 		if (block)
 		{
@@ -452,7 +465,9 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 			for (u32 m = 0; m < (u32)pointee.Members.size(); ++m)
 			{
 				const u64 key = ((u64)pointer.B << 32) | m;
-				SVulkanUniform u{ memberNames[key].c_str(), stage, memberOffsets[key] };
+				//! A named block's array goes by the block's name, as Metal names it
+				SVulkanUniform u{ (named ? names[id] : memberNames[key]).c_str(), index,
+						memberOffsets[key] };
 
 				u32 typeId = pointee.Members[m];
 				if (types[typeId].Op == 28)
@@ -487,13 +502,16 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 				bytes = core::max_(bytes, u.Offset + u.Stride * (u.Elements - 1) + elementBytes);
 				program->Uniforms.push_back(u);
 			}
-			program->BlockBytes[stage] = (bytes + 15) & ~15u;
+			if (named && !bytes)
+				return false;
+			program->BlockBytes[index] = (bytes + 15) & ~15u;
 		}
 		else
 		{
 			SVulkanUniform u{ names[id].c_str(), stage };
 			u.Texture = true;
-			u.Binding = textures++;
+			u.Binding = slot;
+			++textures;
 			program->Uniforms.push_back(u);
 		}
 	}
@@ -564,6 +582,8 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	//! Sets: vertex block, fragment block, textures
 	VkDescriptorSetLayout SetLayouts[3] = {};
 	VkPipelineLayout Layout = VK_NULL_HANDLE;
+	//! Programs with joints take them as another vertex block in set 3
+	VkPipelineLayout JointLayout = VK_NULL_HANDLE;
 	VkPipelineCache Cache = VK_NULL_HANDLE;
 	VkShaderModule Fixed[2] = {};
 	//! Old Qualcomm, GE8300 and GE8322 fail on clears inside a pass: depth clears draw a triangle
@@ -702,11 +722,12 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	//! The float format of its colour from 1 on, in pipeline keys; 0 for the screen's
 	u32 TargetFloat = 0;
 
-	//! Ring block, with a uniform set for each stage
+	//! Ring block, with a uniform set for each stage and one for joints, made at first use
 	struct SRingBlock
 	{
 		SVulkanBuffer Buffer;
 		VkDescriptorSet Uniforms[2] = {};
+		VkDescriptorSet Joints = VK_NULL_HANDLE;
 	};
 	//! A staged uniform block: its ring block, null if none, and offset
 	struct SPlaced
@@ -770,6 +791,7 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	VkPipeline BoundPipeline = VK_NULL_HANDLE;
 	//! Uniform block per stage, vertex first
 	SPlaced BoundUniforms[2];
+	SPlaced BoundJoints;
 	VkDescriptorSet BoundTextures = VK_NULL_HANDLE;
 	STextureSet BoundTextureKey;
 	VkBuffer BoundVertices = VK_NULL_HANDLE;
@@ -795,6 +817,7 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	{
 		BoundPipeline = VK_NULL_HANDLE;
 		BoundUniforms[0] = BoundUniforms[1] = SPlaced();
+		BoundJoints = SPlaced();
 		BoundTextures = VK_NULL_HANDLE;
 		BoundVertices = VK_NULL_HANDLE;
 		BoundIndices = VK_NULL_HANDLE;
@@ -1867,7 +1890,8 @@ static VkPipeline buildPipeline(CVulkanDriver::SImpl* impl, const SVulkanShaderP
 	const VkGraphicsPipelineCreateInfo info = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
 			impl->UseDynamicRendering ? &rendering : nullptr, 0, 2,
 			stages, &vertexInput, &assembly, nullptr, &viewport, &raster, &multisample, &depth,
-			&colorBlend, &dynamic, impl->Layout,
+			&colorBlend, &dynamic,
+			program && program->BlockBytes[2] ? impl->JointLayout : impl->Layout,
 			floats ? impl->FloatPasses[floats - 1][1] : impl->Passes[1], 0, VK_NULL_HANDLE, 0 };
 
 	VkPipeline pipeline = VK_NULL_HANDLE;
@@ -2042,6 +2066,8 @@ static void freeRingBlock(CVulkanDriver::SImpl* impl, CVulkanDriver::SImpl::SRin
 	for (u32 s = 0; s < 2; ++s)
 		if (block->Uniforms[s])
 			impl->SpareSets[s].push_back(block->Uniforms[s]);
+	if (block->Joints)
+		impl->SpareSets[0].push_back(block->Joints);
 	destroyBuffer(impl, block->Buffer);
 	delete block;
 }
@@ -2070,6 +2096,23 @@ static CVulkanDriver::SImpl::SRingBlock* newRingBlock(CVulkanDriver::SImpl* impl
 	}
 	impl->Vk.vkUpdateDescriptorSets(impl->Device, 2, writes, 0, nullptr);
 	return block;
+}
+
+
+static VkDescriptorSet jointSetOf(CVulkanDriver::SImpl* impl,
+		CVulkanDriver::SImpl::SRingBlock* block)
+{
+	if (block->Joints)
+		return block->Joints;
+	block->Joints = allocateSet(impl, 0);
+	if (!block->Joints)
+		return VK_NULL_HANDLE;
+	const VkDescriptorBufferInfo info = { block->Buffer.Buffer, 0, VULKAN_JOINT_RANGE };
+	const VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr,
+			block->Joints, 0, 0, 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, nullptr, &info,
+			nullptr };
+	impl->Vk.vkUpdateDescriptorSets(impl->Device, 1, &write, 0, nullptr);
+	return block->Joints;
 }
 
 
@@ -2142,11 +2185,11 @@ static std::pair<VkBuffer, u32> stageInto(CVulkanDriver::SImpl* impl, const void
 
 
 static CVulkanDriver::SImpl::SPlaced stageBlock(CVulkanDriver::SImpl* impl,
-		const void* data, u32 bytes, bool twoD = false)
+		const void* data, u32 bytes, bool twoD = false, u32 range = VULKAN_UNIFORM_RANGE)
 {
 	const u32 alignment = (u32)core::max_((u64)4,
 			(u64)impl->Properties.limits.minUniformBufferOffsetAlignment);
-	const auto [buffer, at] = stageInto(impl, data, bytes, alignment, twoD, VULKAN_UNIFORM_RANGE);
+	const auto [buffer, at] = stageInto(impl, data, bytes, alignment, twoD, range);
 	//! A uniform block always lies in the current ring block
 	return { buffer ? impl->Rings[impl->RingIndex][impl->RingBlock] : nullptr, at };
 }
@@ -2678,6 +2721,7 @@ CVulkanDriver::~CVulkanDriver()
 		for (VkShaderModule stage : impl->Clear.Modules)
 			destroyIfMade(impl->Device, impl->Vk.vkDestroyShaderModule, stage);
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyPipelineLayout, impl->Layout);
+		destroyIfMade(impl->Device, impl->Vk.vkDestroyPipelineLayout, impl->JointLayout);
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyPipelineCache, impl->Cache);
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyQueryPool, impl->Timestamps);
 
@@ -3036,7 +3080,7 @@ bool CVulkanDriver::genericDriverInit()
 	VkDescriptorSetLayoutBinding textures[VULKAN_LAYERS];
 	for (u32 i = 0; i < VULKAN_LAYERS; ++i)
 		textures[i] = { i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
-				VK_SHADER_STAGE_FRAGMENT_BIT, 0 };
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
 
 	for (u32 s = 0; s < 3; ++s)
 	{
@@ -3050,9 +3094,17 @@ bool CVulkanDriver::genericDriverInit()
 	const VkPipelineLayoutCreateInfo pipelineLayout =
 			{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 3, impl->SetLayouts, 1,
 			&turn };
+	//! The same first 3 sets and push constant keep both layouts' bindings valid for each other
+	const VkDescriptorSetLayout jointSets[4] = { impl->SetLayouts[0], impl->SetLayouts[1],
+			impl->SetLayouts[2], impl->SetLayouts[0] };
+	VkPipelineLayoutCreateInfo jointLayout = pipelineLayout;
+	jointLayout.setLayoutCount = 4;
+	jointLayout.pSetLayouts = jointSets;
 	if (!impl->SetLayouts[0] || !impl->SetLayouts[1] || !impl->SetLayouts[2] ||
 			impl->Vk.vkCreatePipelineLayout(impl->Device, &pipelineLayout, nullptr,
-			&impl->Layout) != VK_SUCCESS)
+			&impl->Layout) != VK_SUCCESS ||
+			impl->Vk.vkCreatePipelineLayout(impl->Device, &jointLayout, nullptr,
+			&impl->JointLayout) != VK_SUCCESS)
 	{
 		os::Printer::log("Could not create the Vulkan pipeline layout", ELL_ERROR);
 		return false;
@@ -3257,6 +3309,22 @@ static void bindUniforms(CVulkanDriver::SImpl* impl, const CVulkanDriver::SImpl:
 }
 
 
+//! Binds the joints in set 3, false when out of memory
+static bool bindJoints(CVulkanDriver::SImpl* impl, const CVulkanDriver::SImpl::SPlaced& placed)
+{
+	if (placed != impl->BoundJoints)
+	{
+		const VkDescriptorSet set = jointSetOf(impl, placed.Block);
+		if (!set)
+			return false;
+		impl->Vk.vkCmdBindDescriptorSets(impl->commands(), VK_PIPELINE_BIND_POINT_GRAPHICS,
+				impl->JointLayout, 3, 1, &set, 1, &placed.Offset);
+		impl->BoundJoints = placed;
+	}
+	return true;
+}
+
+
 //! Binds the draw's textures, false when out of memory
 static bool bindTextures(CVulkanDriver::SImpl* impl,
 		const CVulkanDriver::SImpl::STextureSet& textures)
@@ -3307,7 +3375,7 @@ public:
 			IShaderConstantSetCallBack* callback, E_MATERIAL_TYPE base, s32 userData)
 		: CDriverShaderRenderer(driver, program, callback, base, userData), Key(key)
 	{
-		for (u32 s = 0; s < 2; ++s)
+		for (u32 s = 0; s < 3; ++s)
 			Values[s].assign(core::max_(Program->BlockBytes[s], (u32)16), 0);
 
 		settleLayers();
@@ -3349,11 +3417,13 @@ public:
 		if (!bindTextures(impl, Textures))
 			return false;
 
-		for (u32 s = 0; s < 2; ++s)
+		const u32 blocks = Program->BlockBytes[2] ? 3 : 2;
+		for (u32 s = 0; s < blocks; ++s)
 		{
 			if (!Stale[s] && PlacedFrame[s] == impl->FrameCounter)
 				continue;
-			Placed[s] = stageBlock(impl, Values[s].data(), (u32)Values[s].size());
+			Placed[s] = stageBlock(impl, Values[s].data(), (u32)Values[s].size(), false,
+					s == 2 ? VULKAN_JOINT_RANGE : VULKAN_UNIFORM_RANGE);
 			if (!Placed[s].Block)
 				return false;
 			PlacedFrame[s] = impl->FrameCounter;
@@ -3361,7 +3431,7 @@ public:
 		}
 
 		bindUniforms(impl, Placed);
-		return true;
+		return blocks == 2 || bindJoints(impl, Placed[2]);
 	}
 
 private:
@@ -3377,7 +3447,7 @@ private:
 			if (u.Texture || !u.Components)
 				continue;
 
-			std::vector<u8>& block = Values[u.Stage];
+			std::vector<u8>& block = Values[u.Block];
 			const u32 column = u.Components / u.Columns;
 			const u32 step = u.Columns > 1 ? u.ColumnStride : 0;
 			u32 left = (u32)count;
@@ -3396,18 +3466,18 @@ private:
 				}
 			}
 
-			Stale[u.Stage] = true;
+			Stale[u.Block] = true;
 			wrote = true;
 		}
 		return wrote;
 	}
 
 	u32 Key = 0;
-	//! Each stage's block values, vertex first
-	std::vector<u8> Values[2];
-	CVulkanDriver::SImpl::SPlaced Placed[2];
-	u64 PlacedFrame[2] = { 0, 0 };
-	bool Stale[2] = { true, true };
+	//! Each block's values, as SVulkanUniform::Block numbers them
+	std::vector<u8> Values[3];
+	CVulkanDriver::SImpl::SPlaced Placed[3];
+	u64 PlacedFrame[3] = { 0, 0, 0 };
+	bool Stale[3] = { true, true, true };
 	std::vector<u32> TextureUniforms;
 	CVulkanDriver::SImpl::STextureSet Textures;
 	u64 TexturesFor = UINT64_MAX;
@@ -4370,17 +4440,17 @@ bool CVulkanDriver::addPrecompiledShader(const c8* name, const void* vertexProgr
 	SVulkanShaderProgram* program = new SVulkanShaderProgram();
 	program->Name = name;
 
-	u32 textures = 0;
+	u32 textures[2] = {};
 	bool built = true;
 	for (u32 s = 0; s < 2 && built; ++s)
 	{
 		const auto found = impl->Modules.find(stages[s]);
 		auto* stage = found != impl->Modules.end() ? &found->second : nullptr;
 		std::vector<u32> words = stage ? stage->Words : std::vector<u32>();
-		//! Only the fragment stage may have textures
-		built = stage && reflectStage(words, s, program, textures) &&
-				program->BlockBytes[s] <= VULKAN_UNIFORM_RANGE && textures <= VULKAN_LAYERS &&
-				(s == 1 || !textures);
+		built = stage && reflectStage(words, s, program, textures[s]) &&
+				program->BlockBytes[s] <= VULKAN_UNIFORM_RANGE &&
+				textures[0] + textures[1] <= VULKAN_LAYERS &&
+				program->BlockBytes[2] <= VULKAN_JOINT_RANGE;
 		//! Reflection binds a stage the same way in every program, so programs share its module
 		if (built && !stage->Module)
 		{
@@ -4680,6 +4750,9 @@ bool CVulkanDriver::queryFeature(E_VIDEO_DRIVER_FEATURE feature) const
 		return Impl && (Impl->Mipmaps32 ||
 				(Impl->PackedR5G6B5 && Impl->MipmapsR5G6B5) ||
 				(Impl->PackedA1R5G5B5 && Impl->MipmapsA1R5G5B5));
+	//! Qualcomm drivers before 512.415 do not build the skinning programs
+	case EVDF_SHADER_SKINNING:
+		return Impl && !qualcommBefore(Impl, 415, 0);
 	case EVDF_RENDER_TO_FLOAT_TEXTURE:
 		return Impl && Impl->FloatFormats[0];
 	default:

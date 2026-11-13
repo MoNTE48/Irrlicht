@@ -176,6 +176,11 @@ namespace scene
 	**/
 	const c8* const DEBUG_NORMAL_COLOR = "DEBUG_Normal_Color";
 
+	//! Flag to pose a skinned mesh only in render() when its scene node updates no joints (EJUOR_NONE)
+	/** OnAnimate() then gives such a node the box of all its mesh's frames to cull with. Read when a node is
+	made, false by default. **/
+	const c8* const SKINNED_POSE_ON_RENDER_ONLY = "Skinned_PoseOnRenderOnly";
+
 
 } // end namespace scene
 } // end namespace irr

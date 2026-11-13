@@ -1198,9 +1198,12 @@ namespace core
 	template <class T>
 	inline void CMatrix4<T>::rotateVect(core::vector3df& out, const core::vector3df& in) const
 	{
-		out.X = in.X*M[0] + in.Y*M[4] + in.Z*M[8];
-		out.Y = in.X*M[1] + in.Y*M[5] + in.Z*M[9];
-		out.Z = in.X*M[2] + in.Y*M[6] + in.Z*M[10];
+		const T x = in.X*M[0] + in.Y*M[4] + in.Z*M[8];
+		const T y = in.X*M[1] + in.Y*M[5] + in.Z*M[9];
+		const T z = in.X*M[2] + in.Y*M[6] + in.Z*M[10];
+		out.X = x;
+		out.Y = y;
+		out.Z = z;
 	}
 
 	//! An alternate transform vector method, writing into an array of 3 floats
@@ -1238,9 +1241,12 @@ namespace core
 	template <class T>
 	inline void CMatrix4<T>::transformVect( vector3df& out, const vector3df& in) const
 	{
-		out.X = in.X*M[0] + in.Y*M[4] + in.Z*M[8] + M[12];
-		out.Y = in.X*M[1] + in.Y*M[5] + in.Z*M[9] + M[13];
-		out.Z = in.X*M[2] + in.Y*M[6] + in.Z*M[10] + M[14];
+		const T x = in.X*M[0] + in.Y*M[4] + in.Z*M[8] + M[12];
+		const T y = in.X*M[1] + in.Y*M[5] + in.Z*M[9] + M[13];
+		const T z = in.X*M[2] + in.Y*M[6] + in.Z*M[10] + M[14];
+		out.X = x;
+		out.Y = y;
+		out.Z = z;
 	}
 
 

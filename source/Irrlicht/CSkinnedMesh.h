@@ -9,6 +9,7 @@
 
 #include "ISkinnedMesh.h"
 #include "quaternion.h"
+#include <vector>
 
 namespace irr
 {
@@ -116,6 +117,10 @@ namespace scene
 		//! Moves the mesh into static position.
 		virtual void resetAnimation() IRR_OVERRIDE;
 
+		virtual bool prepareShaderSkinning(u32 maxJoints) IRR_OVERRIDE;
+
+		virtual const core::matrix4* getSkinningMatrices(u32& count) IRR_OVERRIDE;
+
 		//Interface for the mesh loaders (finalize should lock these functions, and they should have some prefix like loader_
 		//these functions will use the needed arrays, set values, etc to help the loaders
 
@@ -130,6 +135,9 @@ namespace scene
 
 		//! loaders should call this after populating the mesh
 		virtual void finalize() IRR_OVERRIDE;
+
+		virtual void finalizeBaked(u32 maxInfluences, const core::aabbox3df& animationBox,
+				const core::array<SJointBox>& jointBoxes) IRR_OVERRIDE;
 
 		//! Adds a new meshbuffer to the mesh, access it as last one
 		virtual SSkinMeshBuffer *addMeshBuffer() IRR_OVERRIDE;
@@ -152,6 +160,9 @@ namespace scene
 		//! Box of the pose the joints hold
 		core::aabbox3d<f32> getJointBoundingBox();
 
+		//! Box of the poses of all frames
+		core::aabbox3d<f32> getAnimationBoundingBox();
+
 		//! Recovers the joints from the mesh
 		void recoverJointsFromMesh(core::array<IBoneSceneNode*> &jointChildSceneNodes);
 
@@ -169,6 +180,10 @@ namespace scene
 private:
 		void checkForAnimation();
 
+		void finalize(bool cleanKeys);
+
+		void buildSkinLists();
+
 		void normalizeWeights();
 
 		void buildAllLocalAnimatedMatrices();
@@ -182,7 +197,8 @@ private:
 
 		void calculateGlobalMatrices(SJoint *Joint,SJoint *ParentJoint);
 
-		void skinJoint(SJoint *Joint, SJoint *ParentJoint);
+		//! Moves the vertices of every joint's weights by the joint's matrices
+		void skinJoints();
 
 		void calculateTangents(core::vector3df& normal,
 			core::vector3df& tangent, core::vector3df& binormal,
@@ -196,7 +212,44 @@ private:
 		core::array<SJoint*> AllJoints;
 		core::array<SJoint*> RootJoints;
 
-		core::array< core::array<bool> > Vertices_Moved;
+		//! First vertex and vertex size of each skinning buffer, taken once per skinning
+		std::vector<video::S3DVertex*> SkinFirst;
+		std::vector<u32> SkinPitch;
+		//! Whether a weight moves vertices of the buffer
+		std::vector<u8> SkinWeighted;
+
+		//! A weight that moves its vertex alone, at full strength
+		struct SSoleWeight
+		{
+			u32 Vertex;
+			u16 Buffer;
+			core::vector3df Pos;
+			core::vector3df Normal;
+		};
+
+		//! By joint, in the order of AllJoints
+		std::vector<std::vector<SSoleWeight> > SoleWeights;
+
+		//! A vertex more than one weight moves: Count joints from First in SkinTerms, its static
+		//! pose in Base
+		struct SSkinVertex
+		{
+			u32 Vertex;
+			u16 Buffer;
+			u32 Count;
+			u32 First;
+			const SWeight* Base;
+		};
+		//! A joint of such a vertex and its strength
+		struct SSkinTerm
+		{
+			u32 Joint;
+			f32 Strength;
+		};
+		std::vector<SSkinVertex> SkinVertices;
+		std::vector<SSkinTerm> SkinTerms;
+		//! The joints' pull this frame, in the order of AllJoints
+		std::vector<core::matrix4> SkinPulls;
 
 		core::aabbox3d<f32> BoundingBox;
 
@@ -212,19 +265,27 @@ private:
 		bool PreparedForSkinning;
 		bool AnimateNormals;
 		bool HardwareSkinning;
+		//! SoleWeights, SkinVertices and SkinTerms are made
+		bool SkinListsBuilt;
+		//! The weights of each vertex add up to 1
+		bool WeightsNormalized;
+		//! Software skinning moved vertices off the static pose
+		bool PoseMoved;
+		//! The most weights of a vertex as a reader counted them, 0 when not known
+		u8 MaxInfluences;
 
-		//! One buffer's vertices a joint pulls, in joint space; Joint ~0u holds its unpulled ones
-		struct SJointBox
-		{
-			u32 Joint;
-			u32 Buffer;
-			core::aabbox3d<f32> Box;
-		};
+		//! The joints with weights in the order of the shader's matrices, while a shader skins
+		core::array<SJoint*> SkinJoints;
+		core::array<core::matrix4> SkinMatrices;
+
 		void buildJointBoxes();
+		void resetAttachedTo();
 		core::array<SJointBox> JointBoxes;
 		//! Per buffer: its joint or -1
 		core::array<s32> AttachedTo;
 		bool JointBoxesBuilt;
+		core::aabbox3d<f32> AnimationBox;
+		bool AnimationBoxBuilt;
 	};
 
 } // end namespace scene
