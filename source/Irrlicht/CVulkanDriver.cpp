@@ -121,15 +121,8 @@ static constexpr u32 VULKAN_LAYERS = 3;
 static constexpr u32 VULKAN_POOL_SETS = 512;
 
 
-//! Arena alignment, a multiple of the index width and 3 vertex sizes
-static const u32 VULKAN_ARENA_ALIGN = 1980;
-static const u32 VULKAN_ARENA_BYTES = 8 << 20;
 //! Mali may read past a buffer's end (Arm errata 3781554, 3779191): a page of slack covers it
 static constexpr u32 VULKAN_BUFFER_SLACK = 4096;
-//! Most bytes one draining pass moves
-static const u32 VULKAN_DRAIN_BYTES = 512 << 10;
-//! Chunk units per kind: indices, then the 3 vertex sizes and the packed standard vertex
-static const u32 VULKAN_SHARED_UNITS[] = { 4, 36, 44, 60, sizeof(S3DVertexPacked) };
 
 //! Float formats of targets, ECF_R16F to ECF_A32B32G32R32F
 static constexpr u32 VULKAN_FLOAT_FORMATS = ECF_A32B32G32R32F - ECF_R16F + 1;
@@ -168,69 +161,31 @@ struct SVulkanBuffer
 };
 
 
-//! A free range of a block
-struct SVulkanRange
-{
-	u32 Base;
-	u32 Bytes;
-};
-
-
-//! Large buffer holding shared pools and staged texture pixels
-struct SVulkanArena
+//! Ring block, with a uniform set for each stage and one for joints, made at first use
+struct SVulkanRingBlock
 {
 	SVulkanBuffer Buffer;
-	u32 Bytes = 0;
-	u32 Used = 0;
-	//! Free ranges sorted by start
-	std::vector<SVulkanRange> Free;
-	//! Takes no new ranges while its pools move out, then goes
-	bool Draining = false;
+	VkDescriptorSet Uniforms[2] = {};
+	VkDescriptorSet Joints = VK_NULL_HANDLE;
 };
 
 
 //! Memory of the mesh buffers: pools in arena ranges, a buffer per unshared mesh
-struct SVulkanMeshStore
+struct SVulkanMeshStore : CDriverArenas<SVulkanMeshStore, SVulkanBuffer*>
 {
-	struct SRange
-	{
-		SVulkanArena* Arena = nullptr;
-		u32 Base = 0;
-	};
-	using SHandle = SVulkanBuffer*;
-	static const u32 Kinds = std::size(VULKAN_SHARED_UNITS);
 	static constexpr u32 Frames = VULKAN_FRAMES_IN_FLIGHT;
-	static const u32 DrainBytes = VULKAN_DRAIN_BYTES;
-	static const u32 Align = VULKAN_ARENA_ALIGN;
+	static constexpr u32 RingBytes = VULKAN_RING_BYTES;
+	static constexpr u32 Ring2DBytes = VULKAN_RING_2D_BYTES;
 
-	//! Kind by vertex size, as in VULKAN_SHARED_UNITS
-	static u32 kindOf(u32 stride)
-	{
-		return stride == 44 ? 2 : stride == 60 ? 3 : stride == sizeof(S3DVertexPacked) ? 4 : 1;
-	}
-	static u32 chunkBytes(u32 size, u32 kind)
-	{
-		return roundUp(DRIVER_SHARED_SIZES[size], VULKAN_SHARED_UNITS[kind]);
-	}
-	static u8* mapped(const SRange& range) { return range.Arena->Buffer.Mapped + range.Base; }
-	static SHandle handle(const SRange& range) { return &range.Arena->Buffer; }
-	static u32 fullness(const SRange& range) { return range.Arena->Used; }
-	static void written(const SRange&, u32, u32) {}
-
-	bool make(SRange& range, u32 bytes);
-	void free(const SRange& range, u32 bytes);
+	bool makeArena(SHandle& buffer, u8*& mapped, u32 bytes);
 	bool fillOwn(SHandle& buffer, u64 drawnAt, const void* data, u32 bytes);
 	void retire(SHandle& buffer);
-	//! Drains one sparse arena at a time if the others can take its pools
-	bool drain();
+	//! A ring block, none for the rest of a frame in which one was refused; freed at once
+	bool map(SVulkanRingBlock*& block, u8*& mapped, u32 bytes);
+	void retire(SVulkanRingBlock*& block);
 
 	CVulkanDriver::SImpl* Impl = nullptr;
 };
-
-
-//! Pinned meshes would scatter over the arenas as new land streams in
-template <>
-struct SDriverHoldsOnlyCopy<SVulkanMeshStore> { static const bool Value = false; };
 
 
 //! Device memory of one type, shared by small textures
@@ -240,7 +195,7 @@ struct SVulkanImageBlock
 	u32 Type = 0;
 	u32 Used = 0;
 	//! Free ranges sorted by start
-	std::vector<SVulkanRange> Free;
+	std::vector<SDriverRange> Free;
 	//! Holds only textures that may become views of array layers (ETCF_ARRAY_LAYER)
 	bool Apart = false;
 };
@@ -268,8 +223,7 @@ struct SVulkanTextureWrite
 	//! The layer of an array texture it fills
 	u32 Layer = 0;
 	//! Arena range holding the staged pixels, which start at Offset; none clears the image
-	SVulkanArena* Arena = nullptr;
-	u32 Base = 0;
+	SVulkanMeshStore::SRange Range{};
 	u32 Bytes = 0;
 	u32 Offset = 0;
 	u32 Width = 0;
@@ -710,17 +664,10 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	//! The float format of its colour from 1 on, in pipeline keys; 0 for the screen's
 	u32 TargetFloat = 0;
 
-	//! Ring block, with a uniform set for each stage and one for joints, made at first use
-	struct SRingBlock
-	{
-		SVulkanBuffer Buffer;
-		VkDescriptorSet Uniforms[2] = {};
-		VkDescriptorSet Joints = VK_NULL_HANDLE;
-	};
 	//! A staged uniform block: its ring block, null if none, and offset
 	struct SPlaced
 	{
-		SRingBlock* Block = nullptr;
+		SVulkanRingBlock* Block = nullptr;
 		u32 Offset = 0;
 		bool operator!=(const SPlaced& other) const
 		{
@@ -728,7 +675,7 @@ struct CVulkanDriver::SImpl : SDriverFrames
 		}
 	};
 
-	std::vector<SRingBlock*> Rings[VULKAN_FRAMES_IN_FLIGHT];
+	CDriverRing<SVulkanMeshStore, SVulkanRingBlock*> Ring;
 	//! Buffers of meshes and of draws larger than a ring block, freed once no frame reads them
 	std::vector<SVulkanBuffer*> Retired[VULKAN_FRAMES_IN_FLIGHT];
 	//! Images freed once no frame in flight reads or fills them
@@ -739,7 +686,6 @@ struct CVulkanDriver::SImpl : SDriverFrames
 
 	using SMeshes = CDriverMeshBuffers<SVulkanMeshStore, SHWBufferLink>;
 	SMeshes Meshes;
-	std::vector<SVulkanArena*> Arenas;
 	std::vector<SVulkanImageBlock*> ImageBlocks;
 
 	//! For the report of a lost device: the memory of the buffers and images alive
@@ -766,12 +712,6 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	u64 ArenaRefused = UINT64_MAX;
 	u64 ImageRefused = UINT64_MAX;
 
-	u32 RingBlock = 0;
-	u32 RingUsed = 0;
-	//! From the frame's first 2D draw on, 3D draws are interface too, as hotbar items are
-	bool Interface = false;
-	//! Furthest block each frame's ring used; trimRing keeps up to it
-	u32 RingReach[VULKAN_FRAMES_IN_FLIGHT] = {};
 	//! Slot and ring of the frame being built
 	u32 RingIndex = 0;
 
@@ -924,24 +864,6 @@ static bool createBuffer(CVulkanDriver::SImpl* impl, u32 bytes, VkBufferUsageFla
 }
 
 
-//! Returns a range to a sorted free list, merging neighbours
-static void freeRange(std::vector<SVulkanRange>& free, u32 base, u32 bytes)
-{
-	const auto at = free.insert(std::find_if(free.begin(), free.end(),
-			[base](const SVulkanRange& range) { return range.Base >= base; }), { base, bytes });
-	if (at + 1 != free.end() && at->Base + at->Bytes == (at + 1)->Base)
-	{
-		at->Bytes += (at + 1)->Bytes;
-		free.erase(at + 1);
-	}
-	if (at != free.begin() && (at - 1)->Base + (at - 1)->Bytes == at->Base)
-	{
-		(at - 1)->Bytes += at->Bytes;
-		free.erase(at);
-	}
-}
-
-
 //! First fit among the type's blocks, else a new block; apart takes blocks of their own
 static VkDeviceMemory takeImageRange(CVulkanDriver::SImpl* impl, const VkMemoryRequirements& needs,
 		u32 type, SVulkanImage& out, bool apart)
@@ -952,7 +874,7 @@ static VkDeviceMemory takeImageRange(CVulkanDriver::SImpl* impl, const VkMemoryR
 	{
 		if (block->Type != type || block->Apart != apart)
 			continue;
-		std::vector<SVulkanRange>& free = block->Free;
+		std::vector<SDriverRange>& free = block->Free;
 		for (size_t i = 0; i < free.size(); ++i)
 		{
 			const auto [start, length] = free[i];
@@ -1303,8 +1225,6 @@ static bool finishOneOff(CVulkanDriver::SImpl* impl)
 }
 
 
-static std::pair<SVulkanArena*, u32> takeArenaRange(CVulkanDriver::SImpl* impl, u32 bytes);
-static void giveArenaRange(CVulkanDriver::SImpl* impl, SVulkanArena* arena, u32 base, u32 bytes);
 static void retireTexture(CVulkanDriver::SImpl* impl, SVulkanImage& image);
 static bool submitFrame(CVulkanDriver::SImpl* impl);
 
@@ -1322,7 +1242,7 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 				VK_QUEUE_FAMILY_IGNORED,
 				write.Image, { VK_IMAGE_ASPECT_COLOR_BIT, 0, write.Levels, write.Layer, 1 } });
 		//! The levels a blit read end as transfer sources, the last one as the destination
-		if (write.Levels > 1 && write.Arena)
+		if (write.Levels > 1 && write.Range.Arena)
 		{
 			after.push_back(before.back());
 			after.back().srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -1332,7 +1252,7 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 		after.push_back(before.back());
 		after.back().srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 		after.back().oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-		if (write.Arena)
+		if (write.Range.Arena)
 		{
 			after.back().subresourceRange.baseMipLevel = write.Levels - 1;
 			after.back().subresourceRange.levelCount = 1;
@@ -1350,7 +1270,7 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 	const VkClearColorValue clear = {};
 	for (const SVulkanTextureWrite& write : impl->Writes)
 	{
-		if (!write.Arena)
+		if (!write.Range.Arena)
 		{
 			const VkImageSubresourceRange all =
 					{ VK_IMAGE_ASPECT_COLOR_BIT, 0, write.Levels, 0, 1 };
@@ -1361,11 +1281,11 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 		const VkBufferImageCopy copy = { write.Offset, 0, 0,
 				{ VK_IMAGE_ASPECT_COLOR_BIT, 0, write.Layer, 1 }, {},
 				{ write.Width, write.Height, 1 } };
-		impl->Vk.vkCmdCopyBufferToImage(commands, write.Arena->Buffer.Buffer, write.Image,
+		impl->Vk.vkCmdCopyBufferToImage(commands, write.Range.Arena->Buffer->Buffer, write.Image,
 				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 	}
 	for (const SVulkanTextureWrite& write : impl->Writes)
-		for (u32 level = 1; write.Arena && level < write.Levels; ++level)
+		for (u32 level = 1; write.Range.Arena && level < write.Levels; ++level)
 		{
 			const VkImageMemoryBarrier source = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
 					VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
@@ -1401,7 +1321,7 @@ static void flushWrites(CVulkanDriver::SImpl* impl)
 	if (!finishOneOff(impl))
 		return;
 	for (const SVulkanTextureWrite& write : impl->Writes)
-		giveArenaRange(impl, write.Arena, write.Base, write.Bytes);
+		impl->Meshes.Store.free(write.Range, write.Bytes);
 	impl->Writes.clear();
 	impl->WriteBytes = 0;
 }
@@ -1452,13 +1372,12 @@ static bool stageTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
 	//! Vulkan requires copy offsets aligned to 4 bytes at least
 	const u32 align = (u32)core::max_(impl->Properties.limits.optimalBufferCopyOffsetAlignment,
 			(VkDeviceSize)4);
-	write.Bytes = roundUp(bytes + align - 1, VULKAN_ARENA_ALIGN);
-	std::tie(write.Arena, write.Base) = takeArenaRange(impl, write.Bytes);
-	if (!write.Arena)
+	write.Bytes = roundUp(bytes + align - 1, SVulkanMeshStore::Align);
+	if (!impl->Meshes.Store.make(write.Range, write.Bytes))
 		return false;
-	write.Offset = roundUp(write.Base, align);
+	write.Offset = roundUp(write.Range.Base, align);
 
-	u8* const staged = write.Arena->Buffer.Mapped + write.Offset;
+	u8* const staged = write.Range.Arena->Mapped + write.Offset;
 	if (pixels->getColorFormat() != ECF_A8R8G8B8 || impl->TextureFormat == VK_FORMAT_B8G8R8A8_UNORM)
 		memcpy(staged, pixels->getData(), bytes);
 	else
@@ -1473,7 +1392,7 @@ static bool stageTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
 	{
 		write.First = waiting->First;
 		impl->WriteBytes -= waiting->Bytes;
-		giveArenaRange(impl, waiting->Arena, waiting->Base, waiting->Bytes);
+		impl->Meshes.Store.free(waiting->Range, waiting->Bytes);
 		*waiting = write;
 	}
 	else
@@ -2088,25 +2007,32 @@ static VkDescriptorSet textureSetFor(CVulkanDriver::SImpl* impl,
 }
 
 
-static void freeRingBlock(CVulkanDriver::SImpl* impl, CVulkanDriver::SImpl::SRingBlock* block)
+void SVulkanMeshStore::retire(SVulkanRingBlock*& block)
 {
+	CVulkanDriver::SImpl* impl = Impl;
 	for (u32 s = 0; s < 2; ++s)
 		if (block->Uniforms[s])
 			impl->SpareSets[s].push_back(block->Uniforms[s]);
 	if (block->Joints)
 		impl->SpareSets[0].push_back(block->Joints);
 	destroyBuffer(impl, block->Buffer);
-	delete block;
+	delete std::exchange(block, nullptr);
 }
 
 
-static CVulkanDriver::SImpl::SRingBlock* newRingBlock(CVulkanDriver::SImpl* impl)
+bool SVulkanMeshStore::map(SVulkanRingBlock*& block, u8*& mapped, u32 bytes)
 {
+	CVulkanDriver::SImpl* impl = Impl;
 	SVulkanBuffer buffer;
-	if (!createBuffer(impl, VULKAN_RING_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-			VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, buffer))
-		return nullptr;
-	auto* block = new CVulkanDriver::SImpl::SRingBlock{ buffer };
+	if (impl->RingRefused == impl->FrameCounter || !createBuffer(impl, bytes,
+			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+			VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, buffer))
+	{
+		impl->RingRefused = impl->FrameCounter;
+		return false;
+	}
+	block = new SVulkanRingBlock{ buffer };
+	mapped = buffer.Mapped;
 
 	const VkDescriptorBufferInfo info = { buffer.Buffer, 0, VULKAN_UNIFORM_RANGE };
 	VkWriteDescriptorSet writes[2];
@@ -2115,19 +2041,19 @@ static CVulkanDriver::SImpl::SRingBlock* newRingBlock(CVulkanDriver::SImpl* impl
 		block->Uniforms[s] = allocateSet(impl, s);
 		if (!block->Uniforms[s])
 		{
-			freeRingBlock(impl, block);
-			return nullptr;
+			retire(block);
+			impl->RingRefused = impl->FrameCounter;
+			return false;
 		}
 		writes[s] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, block->Uniforms[s], 0, 0, 1,
 				VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, nullptr, &info, nullptr };
 	}
 	impl->Vk.vkUpdateDescriptorSets(impl->Device, 2, writes, 0, nullptr);
-	return block;
+	return true;
 }
 
 
-static VkDescriptorSet jointSetOf(CVulkanDriver::SImpl* impl,
-		CVulkanDriver::SImpl::SRingBlock* block)
+static VkDescriptorSet jointSetOf(CVulkanDriver::SImpl* impl, SVulkanRingBlock* block)
 {
 	if (block->Joints)
 		return block->Joints;
@@ -2143,71 +2069,26 @@ static VkDescriptorSet jointSetOf(CVulkanDriver::SImpl* impl,
 }
 
 
-static void trimRing(CVulkanDriver::SImpl* impl)
-{
-	std::vector<CVulkanDriver::SImpl::SRingBlock*>& blocks = impl->Rings[impl->RingIndex];
-	const size_t wanted = impl->RingReach[impl->RingIndex] + 1;
-	if (blocks.size() > wanted)
-	{
-		freeRingBlock(impl, blocks.back());
-		blocks.pop_back();
-	}
-	impl->RingReach[impl->RingIndex] = 0;
-}
-
-
-//! Copies into the ring, reserving reach bytes if more; power-of-2 alignment
+//! Copies into the ring, or a buffer of its own past a block's room; power-of-2 alignment
 static std::pair<VkBuffer, u32> stageInto(CVulkanDriver::SImpl* impl, const void* data, u32 bytes,
-		u32 alignment = 4, bool twoD = false, u32 reach = 0)
+		u32 alignment = 4, bool twoD = false)
 {
-	reach = core::max_(reach, bytes);
-	impl->Interface = impl->Interface || twoD;
-	const u32 room = impl->Interface ? VULKAN_RING_BYTES : VULKAN_RING_BYTES - VULKAN_RING_2D_BYTES;
-	const bool refused = impl->RingRefused == impl->FrameCounter;
-
-	if (reach > room)
+	if (bytes <= impl->Ring.room(twoD))
 	{
-		SVulkanBuffer one;
-		if (refused || !createBuffer(impl, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
-				VK_BUFFER_USAGE_INDEX_BUFFER_BIT, one))
-		{
-			impl->RingRefused = impl->FrameCounter;
-			return {};
-		}
-		memcpy(one.Mapped, data, bytes);
-		impl->Retired[impl->RingIndex].push_back(new SVulkanBuffer(one));
-		return { one.Buffer, 0 };
+		const auto [block, at] = impl->Ring.stage(data, bytes, alignment, twoD);
+		return { block ? block->Buffer.Buffer : VK_NULL_HANDLE, at };
 	}
 
-	std::vector<CVulkanDriver::SImpl::SRingBlock*>& blocks = impl->Rings[impl->RingIndex];
-	u32 offset = (impl->RingUsed + alignment - 1) & ~(alignment - 1);
-
-	if (impl->RingBlock >= blocks.size() || offset + reach > room)
+	SVulkanBuffer one;
+	if (impl->RingRefused == impl->FrameCounter || !createBuffer(impl, bytes,
+			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, one))
 	{
-		const u32 next = impl->RingBlock + (impl->RingBlock < blocks.size() ? 1 : 0);
-		//! On a refusal the current block stays, keeping its end for 2D
-		if (next >= blocks.size())
-		{
-			CVulkanDriver::SImpl::SRingBlock* block =
-					refused ? nullptr : newRingBlock(impl);
-			if (!block)
-			{
-				impl->RingRefused = impl->FrameCounter;
-				return {};
-			}
-			blocks.push_back(block);
-		}
-		impl->RingBlock = next;
-		offset = 0;
+		impl->RingRefused = impl->FrameCounter;
+		return {};
 	}
-
-	if (impl->RingBlock > impl->RingReach[impl->RingIndex])
-		impl->RingReach[impl->RingIndex] = impl->RingBlock;
-
-	const SVulkanBuffer& buffer = blocks[impl->RingBlock]->Buffer;
-	memcpy(buffer.Mapped + offset, data, bytes);
-	impl->RingUsed = offset + bytes;
-	return { buffer.Buffer, offset };
+	memcpy(one.Mapped, data, bytes);
+	impl->Retired[impl->RingIndex].push_back(new SVulkanBuffer(one));
+	return { one.Buffer, 0 };
 }
 
 
@@ -2216,147 +2097,24 @@ static CVulkanDriver::SImpl::SPlaced stageBlock(CVulkanDriver::SImpl* impl,
 {
 	const u32 alignment = (u32)core::max_((u64)4,
 			(u64)impl->Properties.limits.minUniformBufferOffsetAlignment);
-	const auto [buffer, at] = stageInto(impl, data, bytes, alignment, twoD, range);
-	//! A uniform block always lies in the current ring block
-	return { buffer ? impl->Rings[impl->RingIndex][impl->RingBlock] : nullptr, at };
+	const auto [block, at] = impl->Ring.stage(data, bytes, alignment, twoD, range);
+	return { block, at };
 }
 
 
-//! Best fit in the fullest arena with room, else a new arena
-static std::pair<SVulkanArena*, u32> takeArenaRange(CVulkanDriver::SImpl* impl, u32 bytes)
+bool SVulkanMeshStore::makeArena(SHandle& buffer, u8*& mapped, u32 bytes)
 {
-	SVulkanArena* best = nullptr;
-	size_t range = 0;
-	for (SVulkanArena* arena : impl->Arenas)
-	{
-		if (arena->Draining || (best && arena->Used < best->Used))
-			continue;
-		const std::vector<SVulkanRange>& free = arena->Free;
-		for (size_t i = 0; i < free.size(); ++i)
-			if (free[i].Bytes >= bytes &&
-					(best != arena || free[i].Bytes < best->Free[range].Bytes))
-			{
-				best = arena;
-				range = i;
-			}
-	}
-
-	if (best)
-	{
-		SVulkanRange& free = best->Free[range];
-		const u32 base = free.Base;
-		free.Base += bytes;
-		free.Bytes -= bytes;
-		if (!free.Bytes)
-			best->Free.erase(best->Free.begin() + (ptrdiff_t)range);
-		best->Used += bytes;
-		return { best, base };
-	}
-	if (impl->ArenaRefused == impl->FrameCounter)
-		return {};
-
-	SVulkanArena* arena = new SVulkanArena();
-	arena->Bytes = core::max_(VULKAN_ARENA_BYTES, bytes) / VULKAN_ARENA_ALIGN * VULKAN_ARENA_ALIGN;
-	if (!createBuffer(impl, arena->Bytes,
+	SVulkanBuffer made;
+	if (Impl->ArenaRefused == Impl->FrameCounter || !createBuffer(Impl, bytes,
 			VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-			VK_BUFFER_USAGE_TRANSFER_SRC_BIT, arena->Buffer))
+			VK_BUFFER_USAGE_TRANSFER_SRC_BIT, made))
 	{
-		impl->ArenaRefused = impl->FrameCounter;
-		delete arena;
-		return {};
-	}
-	impl->Arenas.push_back(arena);
-	if (arena->Bytes > bytes)
-		arena->Free.push_back({ bytes, arena->Bytes - bytes });
-	arena->Used = bytes;
-	return { arena, 0 };
-}
-
-
-//! An emptied arena, unless the only one, takes no new ranges and is freed next frame
-static void giveArenaRange(CVulkanDriver::SImpl* impl, SVulkanArena* arena, u32 base, u32 bytes)
-{
-	if (!arena)
-		return;
-	freeRange(arena->Free, base, bytes);
-	arena->Used -= bytes;
-	if (!arena->Used && impl->Arenas.size() > 1)
-		arena->Draining = true;
-}
-
-
-//! Destroys the arenas that emptied a frame ago; the last one stays and takes ranges again
-static void dropEmptyArenas(CVulkanDriver::SImpl* impl)
-{
-	std::vector<SVulkanArena*>& arenas = impl->Arenas;
-	for (size_t i = 0; i < arenas.size();)
-	{
-		SVulkanArena* arena = arenas[i];
-		if (arena->Used || arenas.size() < 2)
-		{
-			arena->Draining &= arena->Used != 0;
-			++i;
-			continue;
-		}
-		arenas.erase(arenas.begin() + (ptrdiff_t)i);
-		destroyBuffer(impl, arena->Buffer);
-		delete arena;
-	}
-}
-
-
-bool SVulkanMeshStore::make(SRange& range, u32 bytes)
-{
-	std::tie(range.Arena, range.Base) = takeArenaRange(Impl, bytes);
-	return range.Arena != 0;
-}
-
-
-void SVulkanMeshStore::free(const SRange& range, u32 bytes)
-{
-	giveArenaRange(Impl, range.Arena, range.Base, bytes);
-}
-
-
-bool SVulkanMeshStore::drain()
-{
-	std::vector<SVulkanArena*>& arenas = Impl->Arenas;
-	if (arenas.size() < 2)
+		Impl->ArenaRefused = Impl->FrameCounter;
 		return false;
-
-	SVulkanArena* sparse = nullptr;
-	u64 room = 0;
-	for (SVulkanArena* arena : arenas)
-	{
-		if (arena->Draining)
-			return false;
-		room += arena->Bytes - arena->Used;
-		if (!sparse || arena->Used < sparse->Used)
-			sparse = arena;
 	}
-	//! Copies out of mapped memory are slow reads
-	if (sparse->Used > VULKAN_DRAIN_BYTES || room - (sparse->Bytes - sparse->Used) < sparse->Used)
-		return false;
-
-	sparse->Draining = true;
-	CVulkanDriver::SImpl::SMeshes& meshes = Impl->Meshes;
-	std::vector<CVulkanDriver::SImpl::SMeshes::SPool*> pools;
-	for (CVulkanDriver::SImpl::SMeshes::SPool* pool : meshes.Pools)
-		if (pool->Range.Arena == sparse)
-			pools.push_back(pool);
-	bool moving = false;
-	for (CVulkanDriver::SImpl::SMeshes::SPool* pool : pools)
-	{
-		if (!pool->Used)
-		{
-			meshes.drop(pool);
-			continue;
-		}
-		pool->Draining = true;
-		meshes.place(pool);
-		moving = true;
-	}
-	return moving;
+	buffer = new SVulkanBuffer(made);
+	mapped = made.Mapped;
+	return true;
 }
 
 
@@ -2681,6 +2439,7 @@ CVulkanDriver::CVulkanDriver(const SIrrlichtCreationParameters& params, io::IFil
 	: CDriverCommon(io, params.WindowSize), Params(params), SDLDevice(device), Impl(new SImpl())
 {
 	Impl->Meshes.Store.Impl = Impl;
+	Impl->Ring.Store = &Impl->Meshes.Store;
 	#ifdef _DEBUG
 	setDebugName("CVulkanDriver");
 	#endif
@@ -2705,20 +2464,15 @@ CVulkanDriver::~CVulkanDriver()
 
 	if (impl->Device)
 	{
+		impl->Ring.clear();
+		impl->Meshes.Store.drop(true);
 		for (u32 f = 0; f < VULKAN_FRAMES_IN_FLIGHT; ++f)
 		{
-			for (SImpl::SRingBlock* block : impl->Rings[f])
-				freeRingBlock(impl, block);
 			releaseAll(impl, impl->Retired[f]);
 			for (SVulkanImage& image : impl->RetiredImages[f])
 				destroyImage(impl, image);
 			for (VkFramebuffer framebuffer : impl->RetiredFramebuffers[f])
 				impl->Vk.vkDestroyFramebuffer(impl->Device, framebuffer, nullptr);
-		}
-		for (SVulkanArena* arena : impl->Arenas)
-		{
-			destroyBuffer(impl, arena->Buffer);
-			delete arena;
 		}
 		destroyBuffer(impl, impl->QuadOrder);
 
@@ -3229,9 +2983,7 @@ bool CVulkanDriver::genericDriverInit()
 	flushWrites(impl);
 
 	//! The first block of each ring comes before any texture, so 2D always has room
-	for (std::vector<SImpl::SRingBlock*>& ring : impl->Rings)
-		if (SImpl::SRingBlock* block = newRingBlock(impl))
-			ring.push_back(block);
+	impl->Ring.open();
 
 	ExposedData.OpenGLSDL.Window = SDLDevice->getWindow();
 
@@ -3298,7 +3050,7 @@ static void retireTexture(CVulkanDriver::SImpl* impl, SVulkanImage& image)
 		if (const SVulkanTextureWrite& write = impl->Writes[i]; write.Image == image.Image)
 		{
 			impl->WriteBytes -= write.Bytes;
-			giveArenaRange(impl, write.Arena, write.Base, write.Bytes);
+			impl->Meshes.Store.free(write.Range, write.Bytes);
 			impl->Writes.erase(impl->Writes.begin() + (ptrdiff_t)i);
 		}
 		else
@@ -3589,7 +3341,6 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 		}
 		impl->Timed[next] = false;
 	}
-	dropEmptyArenas(impl);
 	releaseAll(impl, impl->Retired[next]);
 	for (SVulkanImage& image : impl->RetiredImages[next])
 		destroyImage(impl, image);
@@ -3598,7 +3349,7 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 		impl->Vk.vkDestroyFramebuffer(impl->Device, framebuffer, nullptr);
 	impl->RetiredFramebuffers[next].clear();
 	for (const SVulkanTextureWrite& write : impl->Staged[next])
-		giveArenaRange(impl, write.Arena, write.Base, write.Bytes);
+		impl->Meshes.Store.free(write.Range, write.Bytes);
 	impl->Staged[next].clear();
 	retryWaiting(impl);
 	std::vector<CVulkanTexture*>& unmade = impl->Unmade;
@@ -3619,15 +3370,12 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 	impl->RetiredSets[next].clear();
 
 	impl->Meshes.advance(next, impl->FrameCounter, HWBufferList);
-	trimRing(impl);
+	impl->Ring.advance(next);
 	impl->startFrame();
 	impl->Flying[impl->FrameCounter % VULKAN_FRAMES_IN_FLIGHT] = impl->Pass;
 	if (impl->Pass.Vertices > impl->PeakPass.Vertices)
 		impl->PeakPass = impl->Pass;
 	impl->Pass = SImpl::SPass();
-	impl->RingBlock = 0;
-	impl->RingUsed = 0;
-	impl->Interface = false;
 
 	const SImpl::SSlot& slot = impl->Slots[impl->RingIndex];
 	const VkResult reset = impl->Vk.vkResetCommandPool(impl->Device, slot.Pool, 0);
@@ -4190,27 +3938,23 @@ void CVulkanDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 	if (!indices.first)
 		return;
 	link->DrawnAt = impl->FrameCounter;
-	//! Split or unaligned chunks bind at their offset, others bind the arena at 0
-	const u32 stride = getVertexPitchFromType(link->VertexType);
-	//! Quads take the shared indices from their start
-	const u32 firstIndex = link->IndexPool ?
-			(link->IndexPool->Range.Base + link->IndexOffset) / width : 0;
-	const u32 at = link->VertexPool ?
-			link->VertexPool->Range.Base + link->VertexOffset : 0;
-	if (split)
+	//! Vertices bind where the link keeps it, split ones in both parts of their chunk; quads take
+	//! the shared indices from their start
+	if (split && (link->Vertices->Buffer != impl->BoundVertices ||
+			link->Binding != impl->BoundVertexOffset))
 	{
 		const VkBuffer buffers[2] = { link->Vertices->Buffer, link->Vertices->Buffer };
-		const VkDeviceSize offsets[2] = { at, at + link->VertexCount * 12 };
+		const VkDeviceSize offsets[2] = { link->Binding, link->RestBinding };
 		impl->Vk.vkCmdBindVertexBuffers(impl->commands(), 0, 2, buffers, offsets);
-		impl->BoundVertices = VK_NULL_HANDLE;
+		impl->BoundVertices = link->Vertices->Buffer;
+		impl->BoundVertexOffset = link->Binding;
 	}
-	const bool atChunk = !split && at % stride;
 	if (!split)
-		bindVertices(impl, link->Vertices->Buffer, atChunk ? at : 0);
+		bindVertices(impl, link->Vertices->Buffer, link->Binding);
 	bindIndices(impl, indices.first, indices.second, link->IndexType);
 	countDraw(impl, link->VertexCount);
-	impl->Vk.vkCmdDrawIndexed(impl->commands(), link->IndexCount, 1, firstIndex,
-			split || atChunk ? 0 : (s32)(at / stride), 0);
+	impl->Vk.vkCmdDrawIndexed(impl->commands(), link->IndexCount, 1, link->FirstIndex,
+			(s32)link->BaseVertex, 0);
 }
 
 

@@ -288,8 +288,150 @@ inline void copyQuads(u8* to, const u8* from, u32 count, u32 stride, const u16* 
 }
 
 
-template <class TStore>
-struct SDriverHoldsOnlyCopy { static const bool Value = true; };
+//! A free range of an arena or a memory block
+struct SDriverRange
+{
+	u32 Base;
+	u32 Bytes;
+};
+
+//! Files a range back among the sorted free ones, joined to its neighbours
+inline void freeRange(std::vector<SDriverRange>& free, u32 base, u32 bytes)
+{
+	const auto at = free.insert(std::find_if(free.begin(), free.end(),
+			[base](const SDriverRange& range) { return range.Base >= base; }), { base, bytes });
+	if (at + 1 != free.end() && at->Base + at->Bytes == (at + 1)->Base)
+	{
+		at->Bytes += (at + 1)->Bytes;
+		free.erase(at + 1);
+	}
+	if (at != free.begin() && (at - 1)->Base + (at - 1)->Bytes == at->Base)
+	{
+		(at - 1)->Bytes += at->Bytes;
+		free.erase(at);
+	}
+}
+
+
+//! Large buffers holding shared pools: the draws of all their meshes keep one bound and move by
+//! offset; TStore derives from it, makes each buffer and retires it
+template <class TStore, class THandle>
+class CDriverArenas
+{
+public:
+	using SHandle = THandle;
+
+	struct SArena
+	{
+		SHandle Buffer = {};
+		u8* Mapped = nullptr;
+		u32 Bytes = 0;
+		u32 Used = 0;
+		//! Free ranges sorted by start
+		std::vector<SDriverRange> Free;
+		//! Takes no new ranges while its pools move out, then goes
+		bool Draining = false;
+	};
+	struct SRange
+	{
+		SArena* Arena = nullptr;
+		u32 Base = 0;
+	};
+	//! Arena alignment, a multiple of the index width, the standard and the packed vertex sizes;
+	//! the 2 rarer vertex sizes bind at their offset
+	static constexpr u32 Align = 2016;
+	static constexpr u32 ArenaBytes = (8 << 20) / Align * Align;
+	//! Chunk units per kind: indices, then the 3 vertex sizes and the packed standard vertex
+	static constexpr u32 Units[] = { 4, 36, 44, 60, sizeof(S3DVertexPacked) };
+	static constexpr u32 Kinds = std::size(Units);
+	//! Most bytes one draining pass moves
+	static constexpr u32 DrainBytes = 512 << 10;
+
+	//! Kind by vertex size, as in Units
+	static u32 kindOf(u32 stride)
+	{
+		return stride == 44 ? 2 : stride == 60 ? 3 : stride == sizeof(S3DVertexPacked) ? 4 : 1;
+	}
+	static u32 chunkBytes(u32 size, u32 kind)
+	{
+		return roundUp(DRIVER_SHARED_SIZES[size], Units[kind]);
+	}
+	//! Memory the GPU reads as it is written needs no word of a write
+	static void written(const SRange&, u32, u32) {}
+	static u8* mapped(const SRange& range) { return range.Arena->Mapped + range.Base; }
+	static SHandle handle(const SRange& range) { return range.Arena->Buffer; }
+	static u32 fullness(const SRange& range) { return range.Arena->Used; }
+
+	//! The tightest free range of the fullest arena, else a new arena
+	bool make(SRange& range, u32 bytes)
+	{
+		SArena* best = nullptr;
+		size_t at = 0;
+		for (SArena* arena : Arenas)
+		{
+			if (arena->Draining || (best && arena->Used < best->Used))
+				continue;
+			for (size_t i = 0; i < arena->Free.size(); ++i)
+				if (arena->Free[i].Bytes >= bytes &&
+						(best != arena || arena->Free[i].Bytes < best->Free[at].Bytes))
+				{
+					best = arena;
+					at = i;
+				}
+		}
+		if (!best)
+		{
+			best = new SArena();
+			best->Bytes = core::max_(ArenaBytes, bytes);
+			if (!static_cast<TStore*>(this)->makeArena(best->Buffer, best->Mapped, best->Bytes))
+			{
+				delete best;
+				return false;
+			}
+			best->Free.push_back({ 0, best->Bytes });
+			Arenas.push_back(best);
+		}
+
+		SDriverRange& free = best->Free[at];
+		range.Arena = best;
+		range.Base = free.Base;
+		free.Base += bytes;
+		free.Bytes -= bytes;
+		if (!free.Bytes)
+			best->Free.erase(best->Free.begin() + (ptrdiff_t)at);
+		best->Used += bytes;
+		return true;
+	}
+
+	//! An arena left empty takes ranges again until the next drop
+	void free(const SRange& range, u32 bytes)
+	{
+		if (!range.Arena)
+			return;
+		freeRange(range.Arena->Free, range.Base, bytes);
+		range.Arena->Used -= bytes;
+	}
+
+	//! At a frame's start: retires the arenas that hold no ranges but the last one; all of them at
+	//! the end
+	void drop(bool all = false)
+	{
+		for (size_t i = 0; i < Arenas.size();)
+		{
+			SArena* arena = Arenas[i];
+			if ((arena->Used || Arenas.size() == 1) && !all)
+			{
+				++i;
+				continue;
+			}
+			static_cast<TStore*>(this)->retire(arena->Buffer);
+			Arenas.erase(Arenas.begin() + (ptrdiff_t)i);
+			delete arena;
+		}
+	}
+
+	std::vector<SArena*> Arenas;
+};
 
 
 //! Mesh buffers on the GPU: static meshes in equal chunks of shared pools, the rest in their own
@@ -348,6 +490,12 @@ public:
 		bool Quads = false;
 		//! Indices that change between draws: the link holds none, each draw sends the buffer's
 		bool Streamed = false;
+		//! What a draw needs, kept as chunks are placed so it reads no pool: where the vertices
+		//! bind, the rest of each one with positions apart, the first vertex and the first index
+		u32 Binding = 0;
+		u32 RestBinding = 0;
+		u32 BaseVertex = 0;
+		u32 FirstIndex = 0;
 	};
 
 	~CDriverMeshBuffers()
@@ -396,6 +544,7 @@ public:
 			link->IndexCount = indexCount;
 			link->IndexType = mb->getIndexType();
 			link->ChangedID_Index = mb->getChangedID_Index();
+			placed(link);
 			return true;
 		}
 		//! A mesh grown past the largest chunk moves to buffers of its own
@@ -446,8 +595,9 @@ public:
 		link->IndexType = mb->getIndexType();
 		link->ChangedID_Vertex = mb->getChangedID_Vertex();
 		link->ChangedID_Index = mb->getChangedID_Index();
+		placed(link);
 		//! The pools now hold a releasable buffer's only copy
-		if (link->Shared && SDriverHoldsOnlyCopy<TStore>::Value)
+		if (link->Shared)
 			link->Pinned = const_cast<scene::IMeshBuffer*>(mb)->releaseData();
 		return true;
 	}
@@ -463,10 +613,11 @@ public:
 		Store.retire(link->Indices);
 	}
 
-	//! At a frame's start: reuses what the ring's last frame gave back; every 100 frames drains
-	//! sparse pools
+	//! At a frame's start: retires empty arenas, reuses what the ring's last frame gave back;
+	//! every 100 frames drains sparse pools
 	void advance(u32 ring, u64 frame, const std::list<TLinkBase*>& links)
 	{
+		Store.drop();
 		Ring = ring;
 		for (auto [pool, offset] : Freed[Ring])
 		{
@@ -483,13 +634,14 @@ public:
 		if (frame % 100)
 			return;
 		const bool pools = drain();
-		if (!Store.drain() && !pools)
+		if (!drainArena(Store.Arenas) && !pools)
 			return;
 		for (TLinkBase* each : links)
 		{
 			SLink* link = static_cast<SLink*>(each);
 			move(link->VertexPool, link->Vertices, link->VertexOffset);
 			move(link->IndexPool, link->Indices, link->IndexOffset);
+			placed(link);
 		}
 	}
 
@@ -521,6 +673,49 @@ public:
 		delete pool;
 	}
 
+	//! Drains the sparsest of the store's arenas if the others can take its pools: they move out
+	//! and give their chunks back, then the store frees it; it takes no new pools meanwhile
+	template <class TArena>
+	bool drainArena(const std::vector<TArena*>& arenas)
+	{
+		if (arenas.size() < 2)
+			return false;
+
+		TArena* sparse = nullptr;
+		u64 room = 0;
+		for (TArena* arena : arenas)
+		{
+			if (arena->Draining)
+				return false;
+			room += arena->Bytes - arena->Used;
+			if (!sparse || arena->Used < sparse->Used)
+				sparse = arena;
+		}
+		//! Copies out of mapped memory are slow reads
+		if (sparse->Used > TStore::DrainBytes ||
+				room - (sparse->Bytes - sparse->Used) < sparse->Used)
+			return false;
+
+		sparse->Draining = true;
+		std::vector<SPool*> pools;
+		for (SPool* pool : Pools)
+			if (pool->Range.Arena == sparse)
+				pools.push_back(pool);
+		bool moving = false;
+		for (SPool* pool : pools)
+		{
+			if (!pool->Used)
+			{
+				drop(pool);
+				continue;
+			}
+			pool->Draining = true;
+			place(pool);
+			moving = true;
+		}
+		return moving;
+	}
+
 	u64 pooledBytes() const
 	{
 		u64 bytes = 0;
@@ -541,6 +736,20 @@ public:
 	bool QuadOrder = false;
 
 private:
+	//! A link's numbers for draws: its vertices bind at the arena's start when the chunk starts
+	//! there on a whole vertex, else at the pool's start; with positions apart, at the chunk's
+	void placed(SLink* link) const
+	{
+		const SPool* pool = link->VertexPool;
+		const u32 stride = getVertexPitchFromType(link->VertexType);
+		const u32 at = pool ? pool->Range.Base + link->VertexOffset : 0;
+		link->Binding = !pool ? 0 : SplitPositions ? at : at % stride ? pool->Range.Base : 0;
+		link->RestBinding = pool && SplitPositions ? at + link->VertexCount * 12 : 0;
+		link->BaseVertex = (at - link->Binding) / stride;
+		link->FirstIndex = link->IndexPool ? (link->IndexPool->Range.Base + link->IndexOffset) /
+				(link->IndexType == EIT_32BIT ? 4 : 2) : 0;
+	}
+
 	void unlist(SPool* pool)
 	{
 		std::vector<SPool*>& pools = Open[pool->Size][pool->Kind][pool->Bucket];
@@ -679,6 +888,101 @@ private:
 	std::vector<SPool*> Open[DRIVER_SHARED_CLASSES][TStore::Kinds][2];
 	std::vector<std::pair<SPool*, u32> > Freed[TStore::Frames];
 	u32 Ring = 0;
+};
+
+
+//! The frame's ring of draws from memory: blocks per ring slot, written again once the GPU is past
+//! the slot's last frame; TStore maps and retires them
+template <class TStore, class SHandle = typename TStore::SHandle>
+class CDriverRing
+{
+public:
+	//! Maps the first block of each slot ahead
+	void open()
+	{
+		for (std::vector<SBlock>& blocks : Blocks)
+		{
+			SBlock block;
+			if (Store->map(block.Buffer, block.Mapped, TStore::RingBytes))
+				blocks.push_back(block);
+		}
+	}
+
+	//! Bytes of a block a draw may take: the last TStore::Ring2DBytes are for 2D alone, so the
+	//! interface still draws when the ring cannot grow
+	static u32 room(bool twoD) { return TStore::RingBytes - (twoD ? 0 : TStore::Ring2DBytes); }
+
+	//! At a frame's start: frees a block the slot did not reach last time
+	void advance(u32 slot)
+	{
+		Slot = slot;
+		Block = Used = 0;
+		Refused = false;
+		if (Blocks[Slot].size() > Reach[Slot] + 1)
+		{
+			Store->retire(Blocks[Slot].back().Buffer);
+			Blocks[Slot].pop_back();
+		}
+		Reach[Slot] = 0;
+	}
+
+	//! Copies data at a multiple of align, with reach bytes from there in the block: its block and
+	//! offset, none past room or once a block was refused in the frame
+	std::pair<SHandle, u32> stage(const void* data, u32 bytes, u32 align, bool twoD = false,
+			u32 reach = 0)
+	{
+		std::vector<SBlock>& blocks = Blocks[Slot];
+		const u32 room = CDriverRing::room(twoD);
+		u32 at = roundUp(Used, align);
+		reach = core::max_(reach, bytes);
+		if (reach > room)
+			return {};
+		if (Block >= blocks.size() || at + reach > room)
+		{
+			const u32 next = Block < blocks.size() ? Block + 1 : Block;
+			if (next >= blocks.size())
+			{
+				SBlock block;
+				if (Refused || !Store->map(block.Buffer, block.Mapped, TStore::RingBytes))
+				{
+					Refused = true;
+					return {};
+				}
+				blocks.push_back(block);
+			}
+			Block = next;
+			at = 0;
+		}
+		Reach[Slot] = core::max_(Reach[Slot], Block);
+		memcpy(blocks[Block].Mapped + at, data, bytes);
+		Used = at + bytes;
+		return { blocks[Block].Buffer, at };
+	}
+
+	void clear()
+	{
+		for (std::vector<SBlock>& blocks : Blocks)
+		{
+			for (SBlock& block : blocks)
+				Store->retire(block.Buffer);
+			blocks.clear();
+		}
+	}
+
+	TStore* Store = nullptr;
+
+private:
+	struct SBlock
+	{
+		SHandle Buffer = {};
+		u8* Mapped = nullptr;
+	};
+
+	std::vector<SBlock> Blocks[TStore::Frames];
+	//! The frame's slot, block and bytes used in it, and the furthest block each slot reached
+	u32 Slot = 0, Block = 0, Used = 0;
+	u32 Reach[TStore::Frames] = {};
+	bool Refused = false;
 };
 
 

@@ -142,6 +142,17 @@ static MTL::StorageMode textureStorage(MTL::Device* device)
 			MTL::StorageModeManaged;
 }
 
+//! Buffers the GPU reads over many frames: a discrete GPU reads managed ones from its own memory;
+//! iOS has no managed memory, though its simulator reports no unified memory
+static MTL::ResourceOptions lastingBufferStorage(MTL::Device* device)
+{
+#if defined(_IRR_OSX_PLATFORM_)
+	if (!device->hasUnifiedMemory())
+		return MTL::ResourceStorageModeManaged;
+#endif
+	return MTL::ResourceStorageModeShared;
+}
+
 //! Apple GPUs before family 3 (A8) take 8192 a side, later ones and Macs 16384
 static u32 maxTextureSide(MTL::Device* device)
 {
@@ -538,31 +549,21 @@ private:
 };
 
 
-//! Memory of the mesh buffers: a Metal buffer per pool and per unshared mesh
-struct SMetalMeshStore
+//! Memory of the mesh buffers: pools in arena ranges, a buffer per unshared mesh
+struct SMetalMeshStore : CDriverArenas<SMetalMeshStore, NS::SharedPtr<MTL::Buffer> >
 {
-	using SRange = NS::SharedPtr<MTL::Buffer>;
-	using SHandle = NS::SharedPtr<MTL::Buffer>;
-	static const u32 Kinds = 1;
 	static constexpr u32 Frames = METAL_FRAMES_IN_FLIGHT;
-	//! Most bytes one draining pass moves
-	static const u32 DrainBytes = 8 << 20;
-	static const u32 Align = 256;
+	static constexpr u32 RingBytes = METAL_RING_BYTES;
+	static constexpr u32 Ring2DBytes = METAL_RING_2D_BYTES;
 
-	static u32 kindOf(u32) { return 0; }
-	static u32 chunkBytes(u32 size, u32) { return DRIVER_SHARED_SIZES[size]; }
-	static u8* mapped(const SRange& range) { return (u8*)range->contents(); }
-	static SHandle handle(const SRange& range) { return range; }
-	static u32 fullness(const SRange&) { return 0; }
-	static void free(const SRange&, u32) {}
-	static bool drain() { return false; }
 	//! Frames in flight keep the buffer: their command buffers hold what they use
 	static void retire(SHandle& buffer) { buffer.reset(); }
 
 	void written(const SRange& range, u32 at, u32 bytes);
-
-	bool make(SRange& range, u32 bytes);
+	bool makeArena(SHandle& buffer, u8*& mapped, u32 bytes);
 	bool fillOwn(SHandle& buffer, u64 drawnAt, const void* data, u32 bytes);
+	//! A ring block, none for the rest of a frame in which one was refused
+	bool map(SHandle& buffer, u8*& mapped, u32 bytes);
 
 	CMetalDriver::SImpl* Impl = nullptr;
 };
@@ -687,16 +688,9 @@ struct CMetalDriver::SImpl : SDriverFrames
 	//! Per-frame autorelease pool; the game loop has none
 	NS::SharedPtr<NS::AutoreleasePool> Pool;
 
-	struct SRingBlock
-	{
-		NS::SharedPtr<MTL::Buffer> Buffer;
-		u8* Mapped = nullptr;
-	};
-
-	std::vector<SRingBlock> Rings[METAL_FRAMES_IN_FLIGHT];
-
 	using SMeshes = CDriverMeshBuffers<SMetalMeshStore, SHWBufferLink>;
 	SMeshes Meshes;
+	CDriverRing<SMetalMeshStore> Ring;
 
 	u64 Commits = 0;
 	//! Textures that found no memory; they try again each frame
@@ -708,10 +702,11 @@ struct CMetalDriver::SImpl : SDriverFrames
 	u64 RingRefused = ~0ull, MeshRefused = ~0ull;
 	SMetalMipmaps Mipmaps;
 
-	u32 RingBlock = 0;
-	u32 RingUsed = 0;
-	//! Furthest block each ring reached
-	u32 RingReach[METAL_FRAMES_IN_FLIGHT] = { 0 };
+	//! Frame whose arena memory was refused; it asks no more
+	u64 ArenaRefused = ~0ull;
+	//! Whether draws may start at a vertex of the bound buffer
+	bool BaseVertex = false;
+
 	u32 RingIndex = 0;
 	dispatch_semaphore_t Frames = nullptr;
 
@@ -878,6 +873,7 @@ struct CMetalDriver::SImpl : SDriverFrames
 	{
 		if (Frames)
 			dispatch_release(Frames);
+		Meshes.Store.drop(true);
 	}
 };
 
@@ -1200,6 +1196,7 @@ CMetalDriver::CMetalDriver(const SIrrlichtCreationParameters& params, io::IFileS
 	: CDriverCommon(io, params.WindowSize), Impl(new SImpl())
 {
 	Impl->Meshes.Store.Impl = Impl;
+	Impl->Ring.Store = &Impl->Meshes.Store;
 	#ifdef _DEBUG
 	setDebugName("CMetalDriver");
 	#endif
@@ -1266,9 +1263,13 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 
 	Impl->Queue = NS::TransferPtr(Impl->Device->newCommandQueue());
 	Impl->QuadOrder = NS::TransferPtr(Impl->Device->newBuffer(
-			DRIVER_QUAD_ORDER_QUADS * 6 * sizeof(u16), MTL::ResourceStorageModeShared));
+			DRIVER_QUAD_ORDER_QUADS * 6 * sizeof(u16), lastingBufferStorage(Impl->Device.get())));
 	if (Impl->QuadOrder)
+	{
 		fillQuadOrder((u16*)Impl->QuadOrder->contents());
+		if (Impl->QuadOrder->storageMode() == MTL::StorageModeManaged)
+			Impl->QuadOrder->didModifyRange(NS::Range::Make(0, Impl->QuadOrder->length()));
+	}
 	else
 		reportFailure("newBuffer");
 	Impl->Meshes.QuadOrder = Impl->QuadOrder.get() != nullptr;
@@ -1276,6 +1277,8 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	//! The simulator answers as an Apple GPU but takes neither 16 bit textures nor memoryless depth
 	Impl->PackedTextures = Impl->Device->supportsFamily(MTL::GPUFamilyApple1) &&
 			!TARGET_OS_SIMULATOR;
+	Impl->BaseVertex = Impl->Device->supportsFamily(MTL::GPUFamilyApple3) ||
+			Impl->Device->supportsFamily(MTL::GPUFamilyMac2);
 	Impl->Frames = dispatch_semaphore_create(METAL_FRAMES_IN_FLIGHT);
 
 	Impl->Layer->setDevice(Impl->Device.get());
@@ -1354,10 +1357,7 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	Impl->Black->replaceRegion(MTL::Region::Make2D(0, 0, 1, 1), 0, opaqueBlack, 4);
 
 	//! The first block of each ring comes before any texture, so 2D always has room
-	for (std::vector<SImpl::SRingBlock>& ring : Impl->Rings)
-		if (NS::SharedPtr<MTL::Buffer> buffer = NS::TransferPtr(
-				Impl->Device->newBuffer(METAL_RING_BYTES, MTL::ResourceStorageModeShared)))
-			ring.push_back({ buffer, (u8*)buffer->contents() });
+	Impl->Ring.open();
 
 	if (!pipelineFor(Impl, false, false, 0, EVT_STANDARD))
 		return false;
@@ -1440,16 +1440,6 @@ void CMetalDriver::updateDepthBuffer()
 	const core::dimension2d<u32> drawn((u32)size.width, (u32)size.height);
 	if (drawn != ScreenSize)
 		OnResize(drawn);
-}
-
-
-//! Frees at most 1 unneeded ring block per frame
-static void trimRing(CMetalDriver::SImpl* impl)
-{
-	std::vector<CMetalDriver::SImpl::SRingBlock>& blocks = impl->Rings[impl->RingIndex];
-	if (blocks.size() > impl->RingReach[impl->RingIndex] + 1)
-		blocks.pop_back();
-	impl->RingReach[impl->RingIndex] = 0;
 }
 
 
@@ -1557,7 +1547,7 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 	//! Next ring slot; its last frame is done after the wait
 	Impl->RingIndex = (Impl->RingIndex + 1) % METAL_FRAMES_IN_FLIGHT;
 	Impl->Meshes.advance(Impl->RingIndex, Impl->FrameCounter, HWBufferList);
-	trimRing(Impl);
+	Impl->Ring.advance(Impl->RingIndex);
 	trimHeaps(Impl);
 	Impl->startFrame();
 	Impl->PipelinesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->PipelinesMade;
@@ -1569,8 +1559,6 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 	std::vector<CMetalTexture*>& unmade = Impl->Unmade;
 	while (!unmade.empty() && unmade.front()->remake())
 		unmade.erase(unmade.begin());
-	Impl->RingBlock = 0;
-	Impl->RingUsed = 0;
 	return true;
 }
 
@@ -1857,48 +1845,20 @@ static NS::SharedPtr<MTL::Buffer> newBufferUnlessRefused(CMetalDriver::SImpl* im
 static std::pair<NS::SharedPtr<MTL::Buffer>, u32> stageInto(CMetalDriver::SImpl* impl,
 		const void* data, u32 bytes, bool twoD = false)
 {
-	const u32 room = twoD ? METAL_RING_BYTES : METAL_RING_BYTES - METAL_RING_2D_BYTES;
+	if (bytes <= impl->Ring.room(twoD))
+		return impl->Ring.stage(data, bytes, METAL_STAGE_ALIGNMENT, twoD);
 	//! A draw over a block gets its own buffer, which the command buffer holds once the draw is
 	//! encoded
-	if (bytes > room)
-		return { newBufferUnlessRefused(impl, impl->RingRefused, bytes, data), 0 };
-
-	std::vector<CMetalDriver::SImpl::SRingBlock>& blocks = impl->Rings[impl->RingIndex];
-	u32 offset = (impl->RingUsed + METAL_STAGE_ALIGNMENT - 1) & ~(METAL_STAGE_ALIGNMENT - 1);
-	if (blocks.empty() || offset + bytes > room)
-	{
-		const u32 next = blocks.empty() ? 0 : impl->RingBlock + 1;
-		//! A refused block stays the current one, so 2D still has its end
-		if (next >= blocks.size())
-		{
-			NS::SharedPtr<MTL::Buffer> buffer = newBufferUnlessRefused(impl, impl->RingRefused,
-					METAL_RING_BYTES);
-			if (!buffer)
-				return {};
-			u8* const mapped = (u8*)buffer->contents();
-			blocks.push_back({ std::move(buffer), mapped });
-		}
-		impl->RingBlock = next;
-		offset = 0;
-	}
-
-	if (impl->RingBlock > impl->RingReach[impl->RingIndex])
-		impl->RingReach[impl->RingIndex] = impl->RingBlock;
-
-	const CMetalDriver::SImpl::SRingBlock& block = blocks[impl->RingBlock];
-	memcpy(block.Mapped + offset, data, bytes);
-	impl->RingUsed = offset + bytes;
-	return { block.Buffer, offset };
+	return { newBufferUnlessRefused(impl, impl->RingRefused, bytes, data), 0 };
 }
 
 
-bool SMetalMeshStore::make(SRange& range, u32 bytes)
+bool SMetalMeshStore::makeArena(SHandle& buffer, u8*& mapped, u32 bytes)
 {
-	//! A discrete GPU reads a managed pool from its own memory
-	range = newBufferUnlessRefused(Impl, Impl->MeshRefused, bytes, nullptr,
-			Impl->Device->hasUnifiedMemory() ?
-			MTL::ResourceStorageModeShared : MTL::ResourceStorageModeManaged);
-	return range.get();
+	buffer = newBufferUnlessRefused(Impl, Impl->ArenaRefused, bytes, nullptr,
+			lastingBufferStorage(Impl->Device.get()));
+	mapped = buffer ? (u8*)buffer->contents() : nullptr;
+	return mapped != nullptr;
 }
 
 
@@ -1920,10 +1880,18 @@ bool SMetalMeshStore::fillOwn(SHandle& buffer, u64 drawnAt, const void* data, u3
 }
 
 
+bool SMetalMeshStore::map(SHandle& buffer, u8*& mapped, u32 bytes)
+{
+	buffer = newBufferUnlessRefused(Impl, Impl->RingRefused, bytes);
+	mapped = buffer ? (u8*)buffer->contents() : nullptr;
+	return mapped != nullptr;
+}
+
+
 void SMetalMeshStore::written(const SRange& range, u32 at, u32 bytes)
 {
-	if (range->storageMode() == MTL::StorageModeManaged)
-		range->didModifyRange(NS::Range::Make(at, bytes));
+	if (range.Arena->Buffer->storageMode() == MTL::StorageModeManaged)
+		range.Arena->Buffer->didModifyRange(NS::Range::Make(range.Base + at, bytes));
 	Impl->Copied += bytes;
 }
 
@@ -2211,7 +2179,8 @@ static_assert(MTL::IndexTypeUInt16 == (NS::UInteger)EIT_16BIT &&
 
 CNullDriver::SHWBufferLink* CMetalDriver::createHardwareBuffer(const scene::IMeshBuffer* mb)
 {
-	return createMeshLink(Impl->Meshes, mb);
+	//! Not without a frame: the pools take back what meshes gave up only as a frame starts
+	return Impl->Started ? createMeshLink(Impl->Meshes, mb) : nullptr;
 }
 
 
@@ -2229,7 +2198,8 @@ void CMetalDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 		bindDrawState();
 	}
 	MTL::Buffer* indices = link->Quads ? Impl->QuadOrder.get() : link->Indices.get();
-	u32 indexOffset = link->IndexOffset;
+	//! Pooled chunks sit at their pool's range in an arena
+	u32 indexOffset = link->FirstIndex * (link->IndexType == EIT_32BIT ? 4 : 2);
 	//! Indices that change between draws go through the frame's ring
 	std::pair<NS::SharedPtr<MTL::Buffer>, u32> streamed;
 	if (link->Streamed)
@@ -2242,10 +2212,19 @@ void CMetalDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 		indexOffset = streamed.second;
 	}
 	link->DrawnAt = Impl->FrameCounter;
-	bindVertices(Impl, link->Vertices.get(), link->VertexOffset);
-
-	Impl->Encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, (NS::UInteger)link->IndexCount,
-			(MTL::IndexType)link->IndexType, indices, (NS::UInteger)indexOffset);
+	//! A chunk at a whole vertex of its arena starts there with the arena bound at 0, so the
+	//! buffer stays bound across draws; the rarer vertex sizes bind at their chunk
+	const bool shift = Impl->BaseVertex && !link->Binding;
+	bindVertices(Impl, link->Vertices.get(), shift ? 0 :
+			link->Binding + link->BaseVertex * getVertexPitchFromType(link->VertexType));
+	if (shift)
+		Impl->Encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle,
+				(NS::UInteger)link->IndexCount, (MTL::IndexType)link->IndexType, indices,
+				(NS::UInteger)indexOffset, 1, (NS::Integer)link->BaseVertex, 0);
+	else
+		Impl->Encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle,
+				(NS::UInteger)link->IndexCount, (MTL::IndexType)link->IndexType, indices,
+				(NS::UInteger)indexOffset);
 }
 
 
