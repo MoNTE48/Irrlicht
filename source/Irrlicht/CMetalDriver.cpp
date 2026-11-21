@@ -2540,8 +2540,15 @@ private:
 		if (u.Texture || !u.Size || u.Offset + u.Size > Values.size())
 			return false;
 
-		memcpy(Values.data() + u.Offset, floats, core::min_(count * (u32)sizeof(f32), u.Size));
-		Stale[index] = 1;
+		//! The game sets every constant before each draw: an unchanged one is not sent again, so
+		//! the GPU driver keeps the stage's arguments
+		const u32 bytes = core::min_(count * (u32)sizeof(f32), u.Size);
+		u8* value = Values.data() + u.Offset;
+		if (memcmp(value, floats, bytes))
+		{
+			memcpy(value, floats, bytes);
+			Stale[index] = 1;
+		}
 		return true;
 	}
 
