@@ -4105,24 +4105,21 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 }
 
 
-void CVulkanDriver::draw3DLine(const core::vector3df& start, const core::vector3df& end,
-		SColor color)
+void CVulkanDriver::drawLines(const S3DVertex* vertices, u32 count, bool triangles)
 {
 	SImpl* impl = Impl;
 	if (!MaterialVisible || !openPass())
 		return;
 
-	S3DVertex line[4];
-	const u32 count = lineVertices(ViewPort, start, end, color, line);
-	const auto [vertexBuffer, vertexAt] = stageInto(impl, line, count * sizeof(S3DVertex));
+	const auto [vertexBuffer, vertexAt] = stageInto(impl, vertices, count * sizeof(S3DVertex));
 	if (!vertexBuffer)
 		return;
 
 	//! No culling: the quad's winding flips with the line's direction
 	const VkPipeline pipeline = pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
-			count == 4 ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
-			color.getAlpha() < 255 ? DRIVER_BLEND_ALPHA : 0, false, false,
-			0, depthCompare(), depthWrite(), false);
+			triangles ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST : VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
+			blendState(ShaderRenderer ? ShaderRenderer->baseMaterial() : Material.MaterialType),
+			false, false, 0, depthCompare(), depthWrite(), false);
 	if (!pipeline)
 		return;
 
@@ -4288,7 +4285,7 @@ void CVulkanDriver::applyViewPort(const core::rect<s32>& vp)
 }
 
 
-//! A full-screen triangle that writes the depth alone, for clears inside a pass
+//! A triangle over the viewport that writes the depth alone, for clears inside a pass
 static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 {
 	//! Blending keeps the colour: Adreno 5xx and older 6xx write it under a zero mask (PPSSPP)
@@ -4303,11 +4300,6 @@ static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 		return false;
 	bindPipeline(impl, pipeline);
 	bindUniforms(impl, placed);
-	const VkViewport port = { 0.0f, 0.0f, (f32)impl->TargetExtent.width,
-			(f32)impl->TargetExtent.height, 0.0f, 1.0f };
-	impl->Vk.vkCmdSetViewport(impl->commands(), 0, 1, &port);
-	const VkRect2D whole = { {}, impl->TargetExtent };
-	impl->Vk.vkCmdSetScissor(impl->commands(), 0, 1, &whole);
 	countDraw(impl, 3);
 	impl->Vk.vkCmdDraw(impl->commands(), 3, 1, 0, 0);
 	return true;
@@ -4317,8 +4309,6 @@ static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 {
 	SImpl* impl = Impl;
-	if (!(flag & (ECBF_COLOR | ECBF_DEPTH)))
-		return;
 	//! A pass not open yet starts with the clear
 	if (!impl->Encoding)
 	{
@@ -4331,20 +4321,21 @@ void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 			impl->Pending->Depth = depth;
 		return;
 	}
+	//! Mid-pass only the depth is cleared, in the current viewport
+	if (!(flag & ECBF_DEPTH))
+		return;
 
-	//! Clears the whole target, whatever the viewport
-	VkClearAttachment clears[2] = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, {} },
-			{ VK_IMAGE_ASPECT_DEPTH_BIT, 0, {} } };
-	clears[0].clearValue.color = { { color.getRed() / 255.0f, color.getGreen() / 255.0f,
-			color.getBlue() / 255.0f, color.getAlpha() / 255.0f } };
-	clears[1].clearValue.depthStencil = { depth, 0 };
-	const u32 first = (flag & ECBF_COLOR) ? 0 : 1;
-	const VkClearRect whole = { { {}, impl->TargetExtent }, 0, 1 };
-	const bool drawn = first && impl->Clear.Modules[0] && impl->Clear.Modules[1] &&
+	const bool drawn = impl->Clear.Modules[0] && impl->Clear.Modules[1] &&
 			drawDepthClear(impl, depth);
 	if (!drawn)
-		impl->Vk.vkCmdClearAttachments(impl->commands(), ((flag & ECBF_DEPTH) ? 2 : 1) - first,
-				clears + first, 1, &whole);
+	{
+		VkClearAttachment clear = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, {} };
+		clear.clearValue.depthStencil = { depth, 0 };
+		const core::rect<s32> r = turnRect(impl, ViewPort);
+		const VkClearRect area = { { { r.UpperLeftCorner.X, r.UpperLeftCorner.Y },
+				{ (u32)r.getWidth(), (u32)r.getHeight() } }, 0, 1 };
+		impl->Vk.vkCmdClearAttachments(impl->commands(), 1, &clear, 1, &area);
+	}
 
 	//! Mali keeps the bindings over a clear, others may not (Skia); the triangle binds its own
 	if (drawn || !impl->isVendor(EVKV_ARM))
@@ -4355,8 +4346,7 @@ void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 
 void CVulkanDriver::OnResize(const core::dimension2d<u32>& size)
 {
-	CNullDriver::OnResize(size);
-	ViewPort = core::recti(0, 0, (s32)size.Width, (s32)size.Height);
+	CDriverCommon::OnResize(size);
 
 	VkExtent2D screen = Impl->Extent;
 	if (Impl->Turn)
@@ -4433,8 +4423,7 @@ bool CVulkanDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SCol
 	CurrentRenderTarget = target;
 	CurrentRenderTargetSize = target ? target->getTexture()[0]->getSize() :
 			core::dimension2d<u32>(0, 0);
-	const core::dimension2d<u32>& size = getCurrentRenderTargetSize();
-	ViewPort = core::rect<s32>(0, 0, (s32)size.Width, (s32)size.Height);
+	resetViewPort();
 
 	SImpl* impl = Impl;
 	if (impl->Started && !impl->Submitted)

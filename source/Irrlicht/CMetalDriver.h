@@ -42,13 +42,8 @@ public:
 	bool checkDriverReset() IRR_OVERRIDE;
 	void OnBackground() IRR_OVERRIDE;
 
-	void draw3DLine(const core::vector3df& start, const core::vector3df& end,
-			SColor color = SColor(255, 255, 255, 255)) IRR_OVERRIDE;
-
 	void clearBuffers(u16 flag, SColor color = SColor(255,0,0,0), f32 depth = 1.f,
 			u8 stencil = 0) IRR_OVERRIDE;
-
-	void OnResize(const core::dimension2d<u32>& size) IRR_OVERRIDE;
 
 #if defined(_IRR_OSX_PLATFORM_)
 	bool paceWithDisplay(f32 fps) IRR_OVERRIDE;
@@ -131,6 +126,7 @@ private:
 
 	void drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
 			u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType) IRR_OVERRIDE;
+	void drawLines(const S3DVertex* vertices, u32 count, bool triangles) IRR_OVERRIDE;
 	void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
 			const core::rect<s32>* clip, bool alpha, bool alphaChannel) IRR_OVERRIDE;
 
@@ -141,8 +137,6 @@ private:
 
 	SImpl* Impl;
 	CIrrDeviceSDL* SDLDevice = nullptr;
-	//! The encoder's viewport; a render target switch resets it
-	core::rect<s32> ActiveViewPort;
 };
 
 } // end namespace irr::video

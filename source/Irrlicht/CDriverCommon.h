@@ -1756,6 +1756,12 @@ public:
 		applyViewPort(vp);
 	}
 
+	void OnResize(const core::dimension2d<u32>& size) IRR_OVERRIDE
+	{
+		CNullDriver::OnResize(size);
+		resetViewPort();
+	}
+
 	//! Picks a built program by the source's first line "//SHADER:<name>"
 	s32 addHighLevelShaderMaterial(const c8* vertexShaderProgram, const c8*, E_VERTEX_SHADER_TYPE,
 			const c8*, const c8*, E_PIXEL_SHADER_TYPE, const c8*, const c8*, E_GEOMETRY_SHADER_TYPE,
@@ -1810,6 +1816,36 @@ public:
 			drawLineList(vertices, vertexCount, indexList, primitiveCount, vType, iType);
 		else if (pType == scene::EPT_TRIANGLES)
 			drawTriangleList(vertices, vertexCount, indexList, primitiveCount * 3, vType, iType);
+	}
+
+	//! Held lines go in 1 draw while they are of 1 kind: lines or triangles
+	void draw3DLine(const core::vector3df& start, const core::vector3df& end,
+			SColor color = SColor(255, 255, 255, 255)) IRR_OVERRIDE
+	{
+		if (start == end)
+			return;
+		S3DVertex line[4];
+		const u32 count = lineVertices(start, end, color, line);
+		const u32 kind = count == 4 ? 1 : 0;
+		if (kind != LineBatchKind)
+			drawLineBatch();
+		LineBatchKind = kind;
+		//! A quad as 2 triangles, so that the quads of many lines make 1 list
+		static constexpr u8 order[6] = { 0, 1, 2, 2, 1, 3 };
+		for (u32 i = 0; i < (count == 4 ? 6 : 2); ++i)
+			LineBatch.push_back(line[order[i]]);
+		if (!HoldLines)
+			drawLineBatch();
+	}
+
+	//! The 12 edges in 1 draw
+	void draw3DBox(const core::aabbox3d<f32>& box,
+			SColor color = SColor(255, 255, 255, 255)) IRR_OVERRIDE
+	{
+		HoldLines = true;
+		CNullDriver::draw3DBox(box, color);
+		HoldLines = false;
+		drawLineBatch();
 	}
 
 	//! Triangle lists: static ones always, others as CNullDriver decides
@@ -1888,6 +1924,13 @@ protected:
 	//! Sets the viewport of the pass under way, leaving ViewPort as is
 	virtual void applyViewPort(const core::rect<s32>& area) = 0;
 
+	//! A render target switch or a resize makes the whole target the viewport
+	void resetViewPort()
+	{
+		const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
+		setViewPort(core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height));
+	}
+
 	//! Links a mesh buffer to GPU buffers and lists it for ageing; static meshes go into the shared
 	//! pools
 	template <class TStore>
@@ -1928,6 +1971,7 @@ protected:
 			u32 primitiveCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType)
 	{
 		const u32 stride = getVertexPitchFromType(vType);
+		HoldLines = true;
 		for (u32 i = 0; i < primitiveCount * 2; i += 2)
 		{
 			u32 ends[2];
@@ -1942,17 +1986,31 @@ protected:
 					ends[1] * stride);
 			draw3DLine(from->Pos, to->Pos, from->Color);
 		}
+		HoldLines = false;
+		drawLineBatch();
 	}
 
 	//! A line's vertices with the current material: its 2 ends, or a fixed pixel width quad
 	//! clipped at the near plane when thicker than 1 pixel; returns how many
-	u32 lineVertices(const core::recti& viewport, core::vector3df start, core::vector3df end,
+	u32 lineVertices(const core::vector3df& start, const core::vector3df& end,
 			SColor color, S3DVertex* vertices) const
 	{
+		const core::dimension2d<s32> viewport = ViewPort.getSize();
 		return driverLineVertices(Matrices[ETS_PROJECTION],
 				Matrices[ETS_VIEW] * Matrices[ETS_WORLD], Material.Thickness,
-				(f32)viewport.getWidth(), (f32)viewport.getHeight(), false, start, end, color,
-				vertices);
+				(f32)viewport.Width, (f32)viewport.Height, getDriverType() == EDT_OGLES2, start,
+				end, color, vertices);
+	}
+
+	//! Draws lines, or triangles of lines thicker than 1 pixel, in 1 draw: in their colours
+	//! without a texture, blended, depth tested and fogged as the current material
+	virtual void drawLines(const S3DVertex* vertices, u32 count, bool triangles) = 0;
+
+	void drawLineBatch()
+	{
+		if (!LineBatch.empty())
+			drawLines(LineBatch.data(), (u32)LineBatch.size(), LineBatchKind != 0);
+		LineBatch.clear();
 	}
 
 	//! Draws an indexed triangle list with the current material
@@ -2019,6 +2077,10 @@ protected:
 	core::array<TProgram*> Programs;
 	core::array<TRenderer*> ShaderMaterials;
 	TRenderer* ShaderRenderer = nullptr;
+	//! Lines for 1 draw and their kind, 1 for triangles; draw3DLine holds them while HoldLines
+	std::vector<S3DVertex> LineBatch;
+	u32 LineBatchKind = 0;
+	bool HoldLines = false;
 };
 
 } // end namespace irr::video

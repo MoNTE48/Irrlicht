@@ -1848,8 +1848,6 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	//! Exposes the SDL window to the game
 	ExposedData.OpenGLSDL.Window = device->getWindow();
 
-	ActiveViewPort = ViewPort;
-
 	os::Printer::log("Metal driver", core::stringc(Name.c_str()).c_str(), ELL_INFORMATION);
 	return true;
 }
@@ -2037,7 +2035,7 @@ bool CMetalDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 
 	//! Irrlicht's front faces are clockwise
 	Impl->Encoder->setFrontFacingWinding(MTL::WindingClockwise);
-	applyViewPort(ActiveViewPort);
+	applyViewPort(ViewPort);
 	return true;
 }
 
@@ -2810,21 +2808,18 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 }
 
 
-void CMetalDriver::draw3DLine(const core::vector3df& start, const core::vector3df& end,
-		SColor color)
+void CMetalDriver::drawLines(const S3DVertex* vertices, u32 count, bool triangles)
 {
 	if (!MaterialVisible || !openPass())
 		return;
 
-	//! Metal lines are 1 pixel wide; a thicker one is a quad
-	S3DVertex line[4];
-	const u32 count = lineVertices(ActiveViewPort, start, end, color, line);
-	const auto [vertexBuffer, vertexAt] = stageInto(Impl, line, count * sizeof(S3DVertex));
+	const auto [vertexBuffer, vertexAt] = stageInto(Impl, vertices, count * sizeof(S3DVertex));
 	if (!vertexBuffer)
 		return;
 
 	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, false, false,
-			color.getAlpha() < 255 ? DRIVER_BLEND_ALPHA : 0, EVT_STANDARD, 0, Material.ColorMask);
+			blendState(ShaderRenderer ? ShaderRenderer->baseMaterial() : Material.MaterialType),
+			EVT_STANDARD, 0, Material.ColorMask);
 	if (!pipeline)
 		return;
 
@@ -2841,7 +2836,7 @@ void CMetalDriver::draw3DLine(const core::vector3df& start, const core::vector3d
 	Impl->bindDepth(Impl->DepthStates[depthCompare()][depthWrite() ? 1 : 0].get());
 	bindDrawState();
 	bindVertices(Impl, vertexBuffer.get(), vertexAt);
-	Impl->Encoder->drawPrimitives((count == 4 ? MTL::PrimitiveTypeTriangleStrip :
+	Impl->Encoder->drawPrimitives((triangles ? MTL::PrimitiveTypeTriangle :
 			MTL::PrimitiveTypeLine), (NS::UInteger)0, (NS::UInteger)count);
 }
 
@@ -2919,8 +2914,6 @@ CMetalShaderRenderer* CMetalDriver::newShaderRenderer(u32 index,
 
 void CMetalDriver::applyViewPort(const core::rect<s32>& area)
 {
-	ActiveViewPort = area;
-
 	if (!Impl->Encoder)
 		return;
 
@@ -2985,8 +2978,7 @@ bool CMetalDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColo
 	CurrentRenderTarget = target;
 	CurrentRenderTargetSize = target ? static_cast<CMetalRenderTarget*>(target)->getSize() :
 			core::dimension2d<u32>(0, 0);
-	const core::dimension2d<u32>& size = getCurrentRenderTargetSize();
-	ActiveViewPort = core::rect<s32>(0, 0, (s32)size.Width, (s32)size.Height);
+	resetViewPort();
 
 	if (Impl->Started)
 		queuePass((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth);
@@ -2996,7 +2988,7 @@ bool CMetalDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColo
 
 void CMetalDriver::clearBuffers(u16 flag, SColor, f32 depth, u8)
 {
-	//! Mid-pass only the depth is cleared, drawn over the whole target whatever the viewport
+	//! Mid-pass only the depth is cleared, in the current viewport
 	if (!(flag & ECBF_DEPTH))
 		return;
 	//! A pass not open yet starts with its depth cleared
@@ -3007,22 +2999,16 @@ void CMetalDriver::clearBuffers(u16 flag, SColor, f32 depth, u8)
 		return;
 	}
 
-	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
-	const core::rect<s32> kept = ActiveViewPort;
-	applyViewPort(core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height));
-
 	Impl->bindPipeline(Impl->DepthQuad.get());
 	Impl->bindDepth(Impl->DepthStates[ECFN_ALWAYS][1].get());
 	Impl->bindCull(MTL::CullModeNone);
 	Impl->bindFill(MTL::TriangleFillModeFill);
 	Impl->bindDepthBias(0.0f, 0.0f);
-	setFullScissor(Impl, target);
+	setFullScissor(Impl, getCurrentRenderTargetSize());
 	Impl->Encoder->setVertexBytes(&depth, sizeof(f32), METAL_UNIFORM_INDEX);
 	Impl->Encoder->drawPrimitives(MTL::PrimitiveTypeTriangle, (NS::UInteger)0, (NS::UInteger)3);
 	//! The depth value took the slot of the 2D matrices
 	Impl->TwoDStanding = false;
-
-	applyViewPort(kept);
 }
 
 
@@ -3045,14 +3031,6 @@ bool CMetalDriver::queryFeature(E_VIDEO_DRIVER_FEATURE feature) const
 u32 CMetalDriver::getGPUTimeMicros() const
 {
 	return Impl->GpuMicros.load(std::memory_order_relaxed);
-}
-
-
-void CMetalDriver::OnResize(const core::dimension2d<u32>& size)
-{
-	CNullDriver::OnResize(size);
-	ViewPort = core::recti(0, 0, (s32)size.Width, (s32)size.Height);
-	ActiveViewPort = ViewPort;
 }
 
 
