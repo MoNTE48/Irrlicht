@@ -210,6 +210,37 @@ inline void splitPositions(u8* to, const u8* from, u32 count, u32 stride)
 }
 
 
+//! What a GPU's name, as GL_RENDERER and Vulkan's deviceName give it, tells the drivers; each
+//! takes the flags it needs and checks its API's own limits apart
+struct SDriverGpuTraits
+{
+	//! Shared mapped pools: Mali Midgard shows frames unevenly with them, and Adreno 3xx drivers
+	//! break on mapped buffers
+	bool MeshBatches = true;
+	//! PowerVR Series8XE: alpha-tested tiles drawn from arrays overload the texture unit
+	bool SlowAlphaTestArrays = false;
+	//! Mali with index-driven vertex shading fetches positions apart from the rest
+	bool SplitPositions = false;
+	//! Adreno, its 7xx models by names as "Adreno (TM) 730", and PowerVR GE8300 and GE8322
+	bool Adreno = false, Adreno7xx = false, GE8300 = false;
+};
+
+inline SDriverGpuTraits driverGpuTraits(const c8* name)
+{
+	SDriverGpuTraits gpu;
+	u32 model = 0;
+	if (!name)
+		return gpu;
+	gpu.MeshBatches = strncmp(name, "Mali-T", 6) != 0 && strncmp(name, "Adreno (TM) 3", 13) != 0;
+	gpu.SlowAlphaTestArrays = strncmp(name, "PowerVR Rogue GE8", 17) == 0;
+	gpu.SplitPositions = strncmp(name, "Mali-G", 6) == 0 || strncmp(name, "Immortalis-G", 12) == 0;
+	gpu.Adreno = strncmp(name, "Adreno", 6) == 0;
+	gpu.Adreno7xx = sscanf(name, "Adreno (TM) %u", &model) == 1 && model / 100 == 7;
+	gpu.GE8300 = strstr(name, "GE8300") || strstr(name, "GE8322");
+	return gpu;
+}
+
+
 //! The driver's shared indices of quads, 4 vertices in a row each: 0 1 2, 2 3 0; they stop
 //! short of 65535, which restarts a primitive on Metal
 static constexpr u32 DRIVER_QUAD_ORDER_QUADS = 65535 / 4;

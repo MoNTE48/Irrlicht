@@ -472,6 +472,7 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	//! Bits of the queue's timestamps, 0 when it keeps no time
 	u32 TimestampBits = 0;
 	VkPhysicalDeviceProperties Properties = {};
+	SDriverGpuTraits GpuTraits;
 	VkPhysicalDeviceMemoryProperties Memory = {};
 	VkPhysicalDeviceFeatures Features = {};
 	//! Real time since which every remake of the swapchain failed, and of the last try
@@ -2229,16 +2230,7 @@ static bool qualcommBefore(const CVulkanDriver::SImpl* impl, u32 minor, u32 patc
 
 static bool isGE8300OrGE8322(const CVulkanDriver::SImpl* impl)
 {
-	return impl->isVendor(EVKV_IMAGINATION) && (strstr(impl->Properties.deviceName, "GE8300") ||
-			strstr(impl->Properties.deviceName, "GE8322"));
-}
-
-
-//! Adreno 7xx, by its name as "Adreno (TM) 730"
-static bool isAdreno7xx(const CVulkanDriver::SImpl* impl)
-{
-	u32 model = 0;
-	return sscanf(impl->Properties.deviceName, "Adreno (TM) %u", &model) == 1 && model / 100 == 7;
+	return impl->isVendor(EVKV_IMAGINATION) && impl->GpuTraits.GE8300;
 }
 
 
@@ -2675,10 +2667,8 @@ bool CVulkanDriver::genericDriverInit()
 	Name += core::stringw(impl->Properties.deviceName);
 	os::Printer::log("Vulkan driver", core::stringc(Name.c_str()).c_str(), ELL_INFORMATION);
 
-	//! Mali with index-driven vertex shading fetches positions apart from the rest
-	const c8* gpu = impl->Properties.deviceName;
-	impl->Meshes.SplitPositions = impl->isVendor(EVKV_ARM) &&
-			(!strncmp(gpu, "Mali-G", 6) || !strncmp(gpu, "Immortalis-G", 12));
+	impl->GpuTraits = driverGpuTraits(impl->Properties.deviceName);
+	impl->Meshes.SplitPositions = impl->isVendor(EVKV_ARM) && impl->GpuTraits.SplitPositions;
 
 	impl->Vk.vkGetPhysicalDeviceMemoryProperties(impl->Gpu, &impl->Memory);
 	VkPhysicalDeviceFeatures supported;
@@ -2962,7 +2952,7 @@ bool CVulkanDriver::genericDriverInit()
 	impl->Clear.Name = "the depth clear";
 	//! vkCmdClearAttachments races with draws on Qualcomm before 512.762.12, as ANGLE notes, and
 	//! faults on GE8300 and GE8322; Adreno 7xx on such drivers draws right without the triangle
-	if ((qualcommBefore(impl, 762, 12) && !isAdreno7xx(impl)) || isGE8300OrGE8322(impl))
+	if ((qualcommBefore(impl, 762, 12) && !impl->GpuTraits.Adreno7xx) || isGE8300OrGE8322(impl))
 		for (u32 s = 0; s < 2; ++s)
 			impl->Clear.Modules[s] = openDriverStage(impl, FileSystem, Params.OGLES2ShaderPath,
 					VULKAN_DEPTH_CLEAR[s]);
@@ -4457,6 +4447,8 @@ bool CVulkanDriver::queryFeature(E_VIDEO_DRIVER_FEATURE feature) const
 		return Impl && !qualcommBefore(Impl, 415, 0);
 	case EVDF_RENDER_TO_FLOAT_TEXTURE:
 		return Impl && Impl->FloatFormats[0];
+	case EVDF_TEXTURE_2D_ARRAY_SLOW_ALPHA_TEST:
+		return Impl && Impl->isVendor(EVKV_IMAGINATION) && Impl->GpuTraits.SlowAlphaTestArrays;
 	default:
 		return CDriverCommon::queryFeature(feature);
 	}

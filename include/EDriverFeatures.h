@@ -155,6 +155,10 @@ namespace video
 		//! Support for skinning meshes in shaders by the joints of IVideoDriver::getJointMatrices
 		EVDF_SHADER_SKINNING,
 
+		//! 2D array textures slow down materials that discard by alpha, so these draw better
+		//! from textures of their own
+		EVDF_TEXTURE_2D_ARRAY_SLOW_ALPHA_TEST,
+
 		//! Only used for counting the elements of this enum
 		EVDF_COUNT
 	};
