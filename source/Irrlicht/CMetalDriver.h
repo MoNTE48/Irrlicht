@@ -104,6 +104,7 @@ private:
 
 	//! Takes the frame's drawable if it has none yet
 	bool acquireDrawable();
+	bool encodeScreen(bool last);
 
 	//! Asks for a pass on the current target, which the first draw opens
 	void queuePass(bool clearColor, SColor color, f32 depth);

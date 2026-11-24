@@ -557,7 +557,7 @@ struct SMetalMeshStore : CDriverArenas<SMetalMeshStore, NS::SharedPtr<MTL::Buffe
 	static constexpr u32 Ring2DBytes = METAL_RING_2D_BYTES;
 
 	//! Frames in flight keep the buffer: their command buffers hold what they use
-	static void retire(SHandle& buffer) { buffer.reset(); }
+	void retire(SHandle& buffer);
 
 	void written(const SRange& range, u32 at, u32 bytes);
 	bool makeArena(SHandle& buffer, u8*& mapped, u32 bytes);
@@ -566,6 +566,436 @@ struct SMetalMeshStore : CDriverArenas<SMetalMeshStore, NS::SharedPtr<MTL::Buffe
 	bool map(SHandle& buffer, u8*& mapped, u32 bytes);
 
 	CMetalDriver::SImpl* Impl = nullptr;
+};
+
+
+//! A pass's attachments and clears
+static MTL::RenderPassDescriptor* describePass(MTL::Texture* image, MTL::Texture* depthTexture,
+		bool clearColor, SColor color, f32 depth)
+{
+	MTL::RenderPassDescriptor* pass = MTL::RenderPassDescriptor::renderPassDescriptor();
+	pass->colorAttachments()->object(0)->setTexture(image);
+	pass->depthAttachment()->setTexture(depthTexture);
+	pass->colorAttachments()->object(0)->setLoadAction(clearColor ?
+			MTL::LoadActionClear : MTL::LoadActionLoad);
+	pass->colorAttachments()->object(0)->setStoreAction(MTL::StoreActionStore);
+	pass->colorAttachments()->object(0)->setClearColor(MTL::ClearColor::Make(color.getRed() / 255.0,
+			color.getGreen() / 255.0, color.getBlue() / 255.0, color.getAlpha() / 255.0));
+	//! Depth is always cleared: memoryless has nothing to load
+	pass->depthAttachment()->setLoadAction(MTL::LoadActionClear);
+	pass->depthAttachment()->setStoreAction(MTL::StoreActionDontCare);
+	pass->depthAttachment()->setClearDepth((double)depth);
+	return pass;
+}
+
+
+//! A pass's encoder. A screen pass is recorded and encoded as the frame ends: the drawable is
+//! then taken only for the frame's last moments, as MoltenVK takes it
+class SMetalEncoder
+{
+public:
+	SMetalEncoder* operator->() { return this; }
+	explicit operator bool() const { return Real || Recording; }
+
+	void open(MTL::RenderCommandEncoder* real)
+	{
+		Real = NS::RetainPtr(real);
+		Slots = SSlots();
+	}
+
+	void record(bool clearColor, SColor color, f32 depth)
+	{
+		Recording = true;
+		Slots = SSlots();
+		put(OpPass, clearColor, color.color, depth);
+	}
+
+	//! Screen passes recorded and not encoded yet
+	bool waiting() const { return Used != 0; }
+
+	//! Keeps a buffer the screen passes recorded may draw from until they are encoded
+	void keep(NS::Object* object)
+	{
+		if (object && waiting())
+			Held.push_back(NS::RetainPtr(object));
+	}
+
+	void reset()
+	{
+		Real.reset();
+		Recording = false;
+	}
+
+	void drop()
+	{
+		Used = 0;
+		Held.clear();
+		std::fill(std::begin(Seen), std::end(Seen), nullptr);
+		Recording = false;
+	}
+
+	void endEncoding()
+	{
+		if (Real)
+			return Real->endEncoding();
+		put(OpEnd);
+	}
+
+	void setRenderPipelineState(MTL::RenderPipelineState* state)
+	{
+		if (Real)
+			return Real->setRenderPipelineState(state);
+		put(OpPipeline, hold(state));
+	}
+
+	void setDepthStencilState(MTL::DepthStencilState* state)
+	{
+		if (Real)
+			return Real->setDepthStencilState(state);
+		put(OpDepth, hold(state));
+	}
+
+	void setCullMode(MTL::CullMode mode)
+	{
+		if (Real)
+			return Real->setCullMode(mode);
+		put(OpCull, mode);
+	}
+
+	void setTriangleFillMode(MTL::TriangleFillMode mode)
+	{
+		if (Real)
+			return Real->setTriangleFillMode(mode);
+		put(OpFill, mode);
+	}
+
+	void setFrontFacingWinding(MTL::Winding winding)
+	{
+		if (Real)
+			return Real->setFrontFacingWinding(winding);
+		put(OpWinding, winding);
+	}
+
+	void setDepthBias(f32 bias, f32 slope, f32 clamp)
+	{
+		if (Real)
+			return Real->setDepthBias(bias, slope, clamp);
+		put(OpBias, bias, slope, clamp);
+	}
+
+	void setViewport(MTL::Viewport viewport)
+	{
+		if (Real)
+			return Real->setViewport(viewport);
+		put(OpViewport, viewport);
+	}
+
+	void setScissorRect(MTL::ScissorRect rect)
+	{
+		if (Real)
+			return Real->setScissorRect(rect);
+		put(OpScissor, rect);
+	}
+
+	void setVertexBuffer(MTL::Buffer* buffer, NS::UInteger offset, NS::UInteger index)
+	{
+		if (Real)
+			return Real->setVertexBuffer(buffer, offset, index);
+		put(OpVertexBuffer, buffer, (u32)offset, (u32)index);
+	}
+
+	void setVertexBufferOffset(NS::UInteger offset, NS::UInteger index)
+	{
+		if (Real)
+			return Real->setVertexBufferOffset(offset, index);
+		put(OpVertexOffset, (u32)offset, (u32)index);
+	}
+
+	void setVertexBytes(const void* bytes, NS::UInteger length, NS::UInteger index)
+	{
+		if (Real)
+			return Real->setVertexBytes(bytes, length, index);
+		putBytes(OpVertexBytes, bytes, length, index);
+	}
+
+	void setFragmentBytes(const void* bytes, NS::UInteger length, NS::UInteger index)
+	{
+		if (Real)
+			return Real->setFragmentBytes(bytes, length, index);
+		putBytes(OpFragmentBytes, bytes, length, index);
+	}
+
+	void setVertexTexture(MTL::Texture* texture, NS::UInteger index)
+	{
+		if (!changed(Slots.Textures[0], texture, index))
+			return;
+		if (Real)
+			return Real->setVertexTexture(texture, index);
+		put(OpVertexTexture, hold(texture), index);
+	}
+
+	void setFragmentTexture(MTL::Texture* texture, NS::UInteger index)
+	{
+		if (!changed(Slots.Textures[1], texture, index))
+			return;
+		if (Real)
+			return Real->setFragmentTexture(texture, index);
+		put(OpFragmentTexture, hold(texture), index);
+	}
+
+	void setVertexSamplerState(MTL::SamplerState* sampler, NS::UInteger index)
+	{
+		if (!changed(Slots.Samplers[0], sampler, index))
+			return;
+		if (Real)
+			return Real->setVertexSamplerState(sampler, index);
+		put(OpVertexSampler, hold(sampler), index);
+	}
+
+	void setFragmentSamplerState(MTL::SamplerState* sampler, NS::UInteger index)
+	{
+		if (!changed(Slots.Samplers[1], sampler, index))
+			return;
+		if (Real)
+			return Real->setFragmentSamplerState(sampler, index);
+		put(OpFragmentSampler, hold(sampler), index);
+	}
+
+	void drawPrimitives(MTL::PrimitiveType type, NS::UInteger start, NS::UInteger count)
+	{
+		if (Real)
+			return Real->drawPrimitives(type, start, count);
+		put(OpDraw, type, start, count);
+	}
+
+	void drawIndexedPrimitives(MTL::PrimitiveType type, NS::UInteger count, MTL::IndexType indexType,
+			MTL::Buffer* indices, NS::UInteger offset)
+	{
+		drawIndexedPrimitives(type, count, indexType, indices, offset, 1, 0, 0);
+	}
+
+	void drawIndexedPrimitives(MTL::PrimitiveType type, NS::UInteger count, MTL::IndexType indexType,
+			MTL::Buffer* indices, NS::UInteger offset, NS::UInteger instances, NS::Integer baseVertex,
+			NS::UInteger baseInstance)
+	{
+		if (Real)
+			return baseVertex || baseInstance || instances != 1 ?
+					Real->drawIndexedPrimitives(type, count, indexType, indices, offset, instances,
+					baseVertex, baseInstance) :
+					Real->drawIndexedPrimitives(type, count, indexType, indices, offset);
+		put(OpDrawIndexed, (u8)type, (u32)count, (u8)indexType, indices, (u32)offset,
+				(u32)instances, (s32)baseVertex, (u32)baseInstance);
+	}
+
+	//! Encodes the recorded screen passes into the image
+	void encode(MTL::CommandBuffer* commands, MTL::Texture* image, MTL::Texture* depthTexture)
+	{
+		MTL::RenderCommandEncoder* e = nullptr;
+		const u8* at = Ops.data();
+		const u8* const end = at + Used;
+		while (at < end)
+			switch (take<u8>(at))
+			{
+			case OpPass:
+			{
+				const bool clearColor = take<bool>(at);
+				const SColor color(take<u32>(at));
+				const f32 depth = take<f32>(at);
+				e = commands->renderCommandEncoder(describePass(image, depthTexture, clearColor,
+						color, depth));
+				e->setLabel(MTLSTR("screen"));
+				break;
+			}
+			case OpEnd:
+				e->endEncoding();
+				e = nullptr;
+				break;
+			case OpPipeline:
+				e->setRenderPipelineState(take<MTL::RenderPipelineState*>(at));
+				break;
+			case OpDepth:
+				e->setDepthStencilState(take<MTL::DepthStencilState*>(at));
+				break;
+			case OpCull:
+				e->setCullMode(take<MTL::CullMode>(at));
+				break;
+			case OpFill:
+				e->setTriangleFillMode(take<MTL::TriangleFillMode>(at));
+				break;
+			case OpWinding:
+				e->setFrontFacingWinding(take<MTL::Winding>(at));
+				break;
+			case OpBias:
+			{
+				const f32 bias = take<f32>(at);
+				const f32 slope = take<f32>(at);
+				e->setDepthBias(bias, slope, take<f32>(at));
+				break;
+			}
+			case OpViewport:
+				e->setViewport(take<MTL::Viewport>(at));
+				break;
+			case OpScissor:
+				e->setScissorRect(take<MTL::ScissorRect>(at));
+				break;
+			case OpVertexBuffer:
+			{
+				MTL::Buffer* buffer = take<MTL::Buffer*>(at);
+				const u32 offset = take<u32>(at);
+				e->setVertexBuffer(buffer, offset, take<u32>(at));
+				break;
+			}
+			case OpVertexOffset:
+			{
+				const u32 offset = take<u32>(at);
+				e->setVertexBufferOffset(offset, take<u32>(at));
+				break;
+			}
+			case OpVertexBytes:
+			case OpFragmentBytes:
+			{
+				const u8 op = at[-1];
+				const u32 length = take<u32>(at);
+				const u32 index = take<u32>(at);
+				if (op == OpVertexBytes)
+					e->setVertexBytes(at, length, index);
+				else
+					e->setFragmentBytes(at, length, index);
+				at += length;
+				break;
+			}
+			case OpVertexTexture:
+			{
+				MTL::Texture* texture = take<MTL::Texture*>(at);
+				e->setVertexTexture(texture, take<NS::UInteger>(at));
+				break;
+			}
+			case OpFragmentTexture:
+			{
+				MTL::Texture* texture = take<MTL::Texture*>(at);
+				e->setFragmentTexture(texture, take<NS::UInteger>(at));
+				break;
+			}
+			case OpVertexSampler:
+			{
+				MTL::SamplerState* sampler = take<MTL::SamplerState*>(at);
+				e->setVertexSamplerState(sampler, take<NS::UInteger>(at));
+				break;
+			}
+			case OpFragmentSampler:
+			{
+				MTL::SamplerState* sampler = take<MTL::SamplerState*>(at);
+				e->setFragmentSamplerState(sampler, take<NS::UInteger>(at));
+				break;
+			}
+			case OpDraw:
+			{
+				const MTL::PrimitiveType type = take<MTL::PrimitiveType>(at);
+				const NS::UInteger start = take<NS::UInteger>(at);
+				e->drawPrimitives(type, start, take<NS::UInteger>(at));
+				break;
+			}
+			case OpDrawIndexed:
+			{
+				const auto type = (MTL::PrimitiveType)take<u8>(at);
+				const u32 count = take<u32>(at);
+				const auto indexType = (MTL::IndexType)take<u8>(at);
+				MTL::Buffer* indices = take<MTL::Buffer*>(at);
+				const u32 offset = take<u32>(at);
+				const u32 instances = take<u32>(at);
+				const s32 baseVertex = take<s32>(at);
+				const u32 baseInstance = take<u32>(at);
+				if (baseVertex || baseInstance || instances != 1)
+					e->drawIndexedPrimitives(type, count, indexType, indices, offset, instances,
+							baseVertex, baseInstance);
+				else
+					e->drawIndexedPrimitives(type, count, indexType, indices, offset);
+				break;
+			}
+			}
+		//! A pass the frame left open
+		if (e)
+			e->endEncoding();
+		drop();
+	}
+
+private:
+	enum : u8
+	{
+		OpPass, OpEnd, OpPipeline, OpDepth, OpCull, OpFill, OpWinding, OpBias, OpViewport,
+		OpScissor, OpVertexBuffer, OpVertexOffset, OpVertexBytes, OpFragmentBytes,
+		OpVertexTexture, OpFragmentTexture, OpVertexSampler, OpFragmentSampler, OpDraw,
+		OpDrawIndexed
+	};
+
+	//! Room for bytes after the recorded ones; the memory stays for the next frames
+	u8* space(size_t bytes)
+	{
+		if (Used + bytes > Ops.size())
+			Ops.resize((Used + bytes) * 2);
+		u8* to = Ops.data() + Used;
+		Used += bytes;
+		return to;
+	}
+
+	template <typename... T> void put(const T&... values)
+	{
+		u8* to = space((sizeof(T) + ...));
+		((memcpy(to, &values, sizeof(T)), to += sizeof(T)), ...);
+	}
+
+	void putBytes(u8 op, const void* bytes, NS::UInteger length, NS::UInteger index)
+	{
+		put(op, (u32)length, (u32)index);
+		memcpy(space(length), bytes, length);
+	}
+
+	template <typename T> static T take(const u8*& at)
+	{
+		T value;
+		memcpy(&value, at, sizeof(T));
+		at += sizeof(T);
+		return value;
+	}
+
+	//! Whether a slot takes another texture or sampler; the slots past the marks always do
+	template <typename T, size_t N> static bool changed(T* (&bound)[N], T* object,
+			NS::UInteger index)
+	{
+		if (index >= N)
+			return true;
+		if (bound[index] == object)
+			return false;
+		bound[index] = object;
+		return true;
+	}
+
+	//! Kept until encoded: the game may drop a texture or program before the frame ends; Seen
+	//! skips most objects held already. Buffers live through the frame or are kept when retired
+	template <typename T> T* hold(T* object)
+	{
+		NS::Object*& seen = Seen[std::hash<T*>()(object) % std::size(Seen)];
+		if (object && seen != object)
+		{
+			Held.push_back(NS::RetainPtr<NS::Object>(object));
+			seen = object;
+		}
+		return object;
+	}
+
+	NS::SharedPtr<MTL::RenderCommandEncoder> Real;
+	bool Recording = false;
+	//! Recorded bytes, Used of them in use
+	std::vector<u8> Ops;
+	size_t Used = 0;
+	std::vector<NS::SharedPtr<NS::Object>> Held;
+	NS::Object* Seen[127] = {};
+	//! Textures and samplers bound in the open pass, vertex stage then fragment
+	struct SSlots
+	{
+		MTL::Texture* Textures[2][16] = {};
+		MTL::SamplerState* Samplers[2][16] = {};
+	} Slots;
 };
 
 
@@ -669,7 +1099,13 @@ struct CMetalDriver::SImpl : SDriverFrames
 	NS::SharedPtr<MTL::Texture> Depth;
 
 	NS::SharedPtr<MTL::CommandBuffer> Commands;
-	NS::SharedPtr<MTL::RenderCommandEncoder> Encoder;
+	SMetalEncoder Encoder;
+	//! A pass of the frame went to a render target, so the frame has more than its screen
+	bool Drawn = false;
+	//! A screen pass found no drawable: the frame shows nothing, its target passes still run
+	bool ScreenDropped = false;
+	//! The frame's target passes, sent ahead of its screen, which counts them when done
+	NS::SharedPtr<MTL::CommandBuffer> Ahead;
 	NS::SharedPtr<CA::MetalDrawable> Drawable;
 #if defined(_IRR_OSX_PLATFORM_)
 	//! Hands out the drawables while the display paces frames
@@ -706,6 +1142,8 @@ struct CMetalDriver::SImpl : SDriverFrames
 	u64 ArenaRefused = ~0ull;
 	//! Whether draws may start at a vertex of the bound buffer
 	bool BaseVertex = false;
+	//! A9 and A10 encode a screen pass at once: encoding it at the frame's end costs them 15 % CPU
+	bool ScreenAtOnce = false;
 
 	u32 RingIndex = 0;
 	dispatch_semaphore_t Frames = nullptr;
@@ -1279,6 +1717,8 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 			!TARGET_OS_SIMULATOR;
 	Impl->BaseVertex = Impl->Device->supportsFamily(MTL::GPUFamilyApple3) ||
 			Impl->Device->supportsFamily(MTL::GPUFamilyMac2);
+	Impl->ScreenAtOnce = Impl->Device->supportsFamily(MTL::GPUFamilyApple1) &&
+			!Impl->Device->supportsFamily(MTL::GPUFamilyApple4);
 	Impl->Frames = dispatch_semaphore_create(METAL_FRAMES_IN_FLIGHT);
 
 	Impl->Layer->setDevice(Impl->Device.get());
@@ -1453,7 +1893,7 @@ static void trimHeaps(CMetalDriver::SImpl* impl)
 }
 
 
-//! Builds the levels of the textures uploaded since the last frame, ahead of the frame on the queue
+//! Builds the levels of the textures uploaded since the last frame, ahead of all the frame's passes
 static void buildMipmaps(CMetalDriver::SImpl* impl)
 {
 	if (impl->Mipmaps.empty())
@@ -1533,15 +1973,6 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 
 	updateDepthBuffer();
 
-	//! The drawable now, so a frame without one draws nothing
-	if (!CurrentRenderTarget && !acquireDrawable())
-	{
-		//! No drawable: gives the slot back and keeps RingIndex
-		Impl->Started = false;
-		Impl->Pool.reset();
-		dispatch_semaphore_signal(Impl->Frames);
-		return false;
-	}
 	queuePass((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth);
 
 	//! Next ring slot; its last frame is done after the wait
@@ -1571,43 +2002,37 @@ bool CMetalDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 	if (!Impl->Commands)
 		Impl->Commands = NS::RetainPtr(newFrameCommands(Impl->Queue.get()));
 
-	MTL::RenderPassDescriptor* pass = MTL::RenderPassDescriptor::renderPassDescriptor();
-	c8 label[32] = "screen";
 	if (CurrentRenderTarget)
 	{
+		//! Screen passes recorded before keep their place ahead of this one
+		if (Impl->Encoder.waiting() && !encodeScreen(false))
+			Impl->Encoder.drop();
 		const auto* texture = static_cast<const CMetalRenderTarget*>(CurrentRenderTarget);
-		pass->colorAttachments()->object(0)->setTexture(texture->color());
-		pass->depthAttachment()->setTexture(texture->depth());
 		Impl->TargetFormat = texture->color() ? texture->color()->pixelFormat() :
 				MTL::PixelFormatBGRA8Unorm;
+		MTL::RenderCommandEncoder* pass = Impl->Commands->renderCommandEncoder(describePass(
+				texture->color(), texture->depth(), clearColor, color, depth));
 		//! Named by size in a GPU failure: the shadow map's is not the minimap's
 		const MTL::Texture* image = texture->color() ? texture->color() : texture->depth();
-		if (image)
+		if (pass && image)
+		{
+			c8 label[32];
 			snprintf(label, sizeof(label), "target %ux%u", (u32)image->width(),
 					(u32)image->height());
+			pass->setLabel(NS::String::string(label, NS::UTF8StringEncoding));
+		}
+		Impl->Encoder.open(pass);
+		Impl->Drawn = true;
 	}
 	else
 	{
-		if (!acquireDrawable())
-			return false;
-
-		pass->colorAttachments()->object(0)->setTexture(Impl->Drawable->texture());
-		pass->depthAttachment()->setTexture(Impl->Depth.get());
 		Impl->TargetFormat = MTL::PixelFormatBGRA8Unorm;
+		if (Impl->ScreenAtOnce && !Impl->ScreenDropped && acquireDrawable())
+			Impl->Encoder.open(Impl->Commands->renderCommandEncoder(describePass(
+					Impl->Drawable->texture(), Impl->Depth.get(), clearColor, color, depth)));
+		else
+			Impl->Encoder.record(clearColor, color, depth);
 	}
-
-	pass->colorAttachments()->object(0)->setLoadAction(clearColor ?
-			MTL::LoadActionClear : MTL::LoadActionLoad);
-	pass->colorAttachments()->object(0)->setStoreAction(MTL::StoreActionStore);
-	pass->colorAttachments()->object(0)->setClearColor(MTL::ClearColor::Make(color.getRed() / 255.0,
-			color.getGreen() / 255.0, color.getBlue() / 255.0, color.getAlpha() / 255.0));
-	//! Depth is always cleared: memoryless has nothing to load
-	pass->depthAttachment()->setLoadAction(MTL::LoadActionClear);
-	pass->depthAttachment()->setStoreAction(MTL::StoreActionDontCare);
-	pass->depthAttachment()->setClearDepth((double)depth);
-
-	Impl->Encoder = NS::RetainPtr(Impl->Commands->renderCommandEncoder(pass));
-	Impl->Encoder->setLabel(NS::String::string(label, NS::UTF8StringEncoding));
 	Impl->forgetBindings();
 
 	//! Irrlicht's front faces are clockwise
@@ -1624,6 +2049,28 @@ void CMetalDriver::endEncoding()
 		Impl->Encoder->endEncoding();
 		Impl->Encoder.reset();
 	}
+}
+
+
+//! Takes the drawable and encodes the recorded screen passes into it; at the frame's end the
+//! frame's other passes go to the GPU first, so it draws them while the drawable is waited for
+bool CMetalDriver::encodeScreen(bool last)
+{
+	if (last && Impl->Drawn)
+		if (MTL::CommandBuffer* screen = newFrameCommands(Impl->Queue.get()))
+		{
+			buildMipmaps(Impl);
+			Impl->Commands->commit();
+			Impl->Ahead = std::move(Impl->Commands);
+			Impl->Commands = NS::RetainPtr(screen);
+		}
+	if (Impl->ScreenDropped || !acquireDrawable())
+	{
+		Impl->ScreenDropped = true;
+		return false;
+	}
+	Impl->Encoder.encode(Impl->Commands.get(), Impl->Drawable->texture(), Impl->Depth.get());
+	return true;
 }
 
 
@@ -1719,10 +2166,14 @@ bool CMetalDriver::endScene()
 	//! Releases what a failed beginScene left
 	if (!Impl->Started)
 	{
+		Impl->Encoder.drop();
 		Impl->Commands.reset();
 		Impl->Drawable.reset();
 		return false;
 	}
+	if (Impl->Encoder.waiting() && !encodeScreen(true))
+		Impl->Encoder.drop();
+	Impl->Drawn = Impl->ScreenDropped = false;
 
 	Impl->Started = false;
 	//! A frame that drew nothing gives its slot back once the frames ahead of it are done
@@ -1773,11 +2224,23 @@ bool CMetalDriver::endScene()
 
 	SImpl* impl = Impl;
 	const u32 slot = Impl->FrameCounter % DRIVER_RECENT_FRAMES;
-	Impl->Commands->addCompletedHandler(^(MTL::CommandBuffer* buffer)
+	//! The target passes sent ahead count in the frame's time and failures; the handler holds them
+	MTL::CommandBuffer* ahead = Impl->Ahead.get();
+	Impl->Ahead.detach();
+	Impl->Commands->addCompletedHandler(^(MTL::CommandBuffer* screen)
 	{
-		const CFTimeInterval start = buffer->GPUStartTime();
-		const CFTimeInterval spent = buffer->GPUEndTime() - start;
-		const u32 micros = start > 0.0 && spent > 0.0 ? (u32)(spent * 1000000.0) : 0;
+		u32 micros = 0;
+		for (MTL::CommandBuffer* part : { ahead, screen })
+		{
+			if (!part)
+				continue;
+			const CFTimeInterval start = part->GPUStartTime();
+			const CFTimeInterval spent = part->GPUEndTime() - start;
+			if (start > 0.0 && spent > 0.0)
+				micros += (u32)(spent * 1000000.0);
+		}
+		MTL::CommandBuffer* const buffer = ahead &&
+				ahead->status() == MTL::CommandBufferStatusError ? ahead : screen;
 		if (buffer->status() == MTL::CommandBufferStatusError)
 		{
 			const s32 error = buffer->error() ? (s32)buffer->error()->code() : -1;
@@ -1802,6 +2265,8 @@ bool CMetalDriver::endScene()
 		}
 		if (micros)
 			impl->GpuMicros.store(micros, std::memory_order_relaxed);
+		if (ahead)
+			ahead->release();
 		dispatch_semaphore_signal(impl->Frames);
 	});
 
@@ -1848,8 +2313,10 @@ static std::pair<NS::SharedPtr<MTL::Buffer>, u32> stageInto(CMetalDriver::SImpl*
 	if (bytes <= impl->Ring.room(twoD))
 		return impl->Ring.stage(data, bytes, METAL_STAGE_ALIGNMENT, twoD);
 	//! A draw over a block gets its own buffer, which the command buffer holds once the draw is
-	//! encoded
-	return { newBufferUnlessRefused(impl, impl->RingRefused, bytes, data), 0 };
+	//! encoded, a recorded draw's encoder until then
+	NS::SharedPtr<MTL::Buffer> own = newBufferUnlessRefused(impl, impl->RingRefused, bytes, data);
+	impl->Encoder.keep(own.get());
+	return { own, 0 };
 }
 
 
@@ -1877,6 +2344,13 @@ bool SMetalMeshStore::fillOwn(SHandle& buffer, u64 drawnAt, const void* data, u3
 	memcpy(buffer->contents(), data, bytes);
 	Impl->Copied += bytes;
 	return true;
+}
+
+
+void SMetalMeshStore::retire(SHandle& buffer)
+{
+	Impl->Encoder.keep(buffer.get());
+	buffer.reset();
 }
 
 
