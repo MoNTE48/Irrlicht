@@ -33,7 +33,8 @@ layout(push_constant) uniform PreRotation
 
 layout(location = 0) out lowp vec4 vColor;
 layout(location = 1) out mediump vec2 vTexCoord;
-layout(location = 3) out float vFog;
+// Eye distance in mediump: in highp it costs Adreno 4xx ~5 % of a frame
+layout(location = 3) out mediump float vFog;
 
 void main()
 {

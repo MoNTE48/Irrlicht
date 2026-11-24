@@ -4053,7 +4053,7 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
 	core::rect<s32> scissor(0, 0, (s32)target.Width, (s32)target.Height);
 	if (clip)
-		scissor.clipAgainst(*clip);
+		scissor = *clip;
 	if (scissor.getWidth() <= 0 || scissor.getHeight() <= 0)
 		return;
 

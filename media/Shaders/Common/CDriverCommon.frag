@@ -21,7 +21,7 @@ layout(set = 2, binding = 0) uniform sampler2D tex;
 
 layout(location = 0) in lowp vec4 vColor;
 layout(location = 1) in mediump vec2 vTexCoord;
-layout(location = 3) in highp float vFog;
+layout(location = 3) in mediump float vFog;
 
 layout(location = 0) out vec4 fragColor;
 

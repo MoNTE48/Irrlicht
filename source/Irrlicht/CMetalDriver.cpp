@@ -2769,12 +2769,7 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
 	core::rect<s32> scissor(0, 0, (s32)target.Width, (s32)target.Height);
 	if (clip)
-	{
-		//! Metal rejects a scissor that leaves the attachment
-		scissor.clipAgainst(*clip);
-		if (scissor.getWidth() <= 0 || scissor.getHeight() <= 0)
-			return;
-	}
+		scissor = *clip;
 
 	const auto [vertexBuffer, vertexAt] = stageInto(Impl, quads,
 			count * 4 * sizeof(S3DVertex), true);

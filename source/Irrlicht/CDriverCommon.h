@@ -46,35 +46,6 @@ inline bool readWhole(io::IFileSystem* fs, const io::path& path, core::array<c8>
 	return read;
 }
 
-//! Pixel quads by OpenGL's diamond exit rule, for ends at +0.375
-inline void linePixels(const core::position2d<s32>& start, const core::position2d<s32>& end,
-		SColor color, core::array<S3DVertex>& quads)
-{
-	const s32 dx = end.X - start.X, dy = end.Y - start.Y;
-	const bool xMajor = core::abs_(dx) >= core::abs_(dy);
-	const s32 minor = xMajor ? dy : dx;
-	const s32 steps = core::abs_(xMajor ? dx : dy);
-	const s32 step = (xMajor ? dx : dy) > 0 ? 1 : -1;
-	//! Corner ties go left or above, below on shallow lines falling right
-	const s32 tie = xMajor && (dx > 0) == (dy > 0) ? 0 : -1;
-	const s32 den = 8 * steps;
-
-	quads.set_used(0);
-	for (s32 k = 0; k <= steps; ++k)
-	{
-		//! Minor axis offset at the middle of the step, in 1/den pixels
-		const s32 num = 3 * steps + minor * (8 * k + step);
-		const s32 across = (num >= 0 ? num / den : -((den - 1 - num) / den)) +
-				(num % den == 0 ? tie : 0);
-		const f32 x = (f32)(xMajor ? start.X + step * k : start.X + across);
-		const f32 y = (f32)(xMajor ? start.Y + across : start.Y + step * k);
-		quads.push_back(S3DVertex(x, y, 0, 0, 0, 1, color, 0, 0));
-		quads.push_back(S3DVertex(x + 1, y, 0, 0, 0, 1, color, 0, 0));
-		quads.push_back(S3DVertex(x + 1, y + 1, 0, 0, 0, 1, color, 0, 0));
-		quads.push_back(S3DVertex(x, y + 1, 0, 0, 0, 1, color, 0, 0));
-	}
-}
-
 
 //! Fixed pipeline constants, in 16 byte rows as MSL and std140 lay them out
 struct SDriverUniforms { core::matrix4 worldViewProj, worldView; };
@@ -1476,13 +1447,211 @@ void driverLoseDevice(SDriverFrames& frames, const c8* lost, const c8* where, TM
 	os::Printer::log(lost, (where + driverLossReport(frames) + more()).c_str(), ELL_ERROR);
 }
 
-//! Transforms, 2D drawing as quads, the fixed pipeline's constants and the prebuilt programs
-template <class TRenderer, class TProgram>
-class CDriverCommon : public CNullDriver
+//! 2D drawing as quads over a driver base
+template <class TBase>
+class CDriver2D : public TBase
 {
 public:
-	CDriverCommon(io::IFileSystem* io, const core::dimension2d<u32>& screenSize) : CNullDriver(io,
-			screenSize)
+	using TBase::TBase;
+
+	void draw2DImageBatch(const video::ITexture* texture,
+			const core::array<core::position2d<s32> >& positions,
+			const core::array<core::rect<s32> >& sourceRects,
+			const core::rect<s32>* clipRect = nullptr,
+			SColor color = SColor(255, 255, 255, 255),
+			bool useAlphaChannelOfTexture = false) IRR_OVERRIDE
+	{
+		const u32 count = core::min_(positions.size(), sourceRects.size());
+		if (!texture || !count)
+			return;
+
+		core::rect<s32> area;
+		if (clipRect && !clipArea(*clipRect, area))
+			return;
+
+		const core::dimension2du& size = texture->getOriginalSize();
+		//! It only grows, and the quads are written over what it holds
+		if (BatchQuads.size() < count * 4)
+			BatchQuads.resize(count * 4);
+		S3DVertex* quad = BatchQuads.data();
+		bool inside = true;
+
+		for (u32 i = 0; i < count; ++i)
+		{
+			const core::rect<s32>& source = sourceRects[i];
+			if (!source.isValid())
+				continue;
+
+			core::rect<s32> dest(positions[i], source.getSize());
+			if (clipRect)
+			{
+				core::rect<s32> visible = dest;
+				visible.clipAgainst(area);
+				if (visible.getWidth() <= 0 || visible.getHeight() <= 0)
+					continue;
+				inside = inside && visible == dest;
+			}
+
+			const f32 u0 = (f32)source.UpperLeftCorner.X / (f32)size.Width;
+			const f32 v0 = (f32)source.UpperLeftCorner.Y / (f32)size.Height;
+			const f32 u1 = (f32)source.LowerRightCorner.X / (f32)size.Width;
+			const f32 v1 = (f32)source.LowerRightCorner.Y / (f32)size.Height;
+			const f32 x0 = (f32)dest.UpperLeftCorner.X, y0 = (f32)dest.UpperLeftCorner.Y;
+			const f32 x1 = (f32)dest.LowerRightCorner.X, y1 = (f32)dest.LowerRightCorner.Y;
+
+			quad[0] = S3DVertex(x0, y0, 0, 0, 0, 1, color, u0, v0);
+			quad[1] = S3DVertex(x1, y0, 0, 0, 0, 1, color, u1, v0);
+			quad[2] = S3DVertex(x1, y1, 0, 0, 0, 1, color, u1, v1);
+			quad[3] = S3DVertex(x0, y1, 0, 0, 0, 1, color, u0, v1);
+			quad += 4;
+		}
+
+		drawQuads2D(texture, BatchQuads.data(), (u32)(quad - BatchQuads.data()) / 4,
+				inside ? nullptr : &area, color.getAlpha() < 255, useAlphaChannelOfTexture);
+	}
+
+	void draw2DImage(const video::ITexture* texture, const core::position2d<s32>& destPos,
+			const core::rect<s32>& sourceRect, const core::rect<s32>* clipRect = nullptr,
+			SColor color = SColor(255,255,255,255),
+			bool useAlphaChannelOfTexture = false) IRR_OVERRIDE
+	{
+		const SColor colors[4] = { color, color, color, color };
+		draw2DImage(texture, core::rect<s32>(destPos, sourceRect.getSize()), sourceRect, clipRect,
+				colors, useAlphaChannelOfTexture);
+	}
+
+	//! A reversed source is drawn mirrored
+	void draw2DImage(const video::ITexture* texture, const core::rect<s32>& destRect,
+			const core::rect<s32>& sourceRect, const core::rect<s32>* clipRect = nullptr,
+			const video::SColor* const colors = nullptr,
+			bool useAlphaChannelOfTexture = false) IRR_OVERRIDE
+	{
+		if (!texture)
+			return;
+
+		const SColor white(255, 255, 255, 255);
+		const SColor plain[4] = { white, white, white, white };
+		const core::dimension2du& size = texture->getOriginalSize();
+		const core::rect<f32> uv(
+				(f32)sourceRect.UpperLeftCorner.X / (f32)size.Width,
+				(f32)sourceRect.UpperLeftCorner.Y / (f32)size.Height,
+				(f32)sourceRect.LowerRightCorner.X / (f32)size.Width,
+				(f32)sourceRect.LowerRightCorner.Y / (f32)size.Height);
+		const SColor* const from = colors ? colors : plain;
+		//! Colours arrive upper left, lower left, lower right, upper right
+		const SColor corners[4] = { from[0], from[3], from[2], from[1] };
+		const bool alpha = from[0].getAlpha() < 255 || from[1].getAlpha() < 255 ||
+				from[2].getAlpha() < 255 || from[3].getAlpha() < 255;
+		drawQuad2D(texture, destRect, uv, corners, clipRect, alpha, useAlphaChannelOfTexture);
+	}
+
+	//! The clip only cuts: the colours stay at the corners of pos
+	void draw2DRectangle(const core::rect<s32>& pos, SColor colorLeftUp, SColor colorRightUp,
+			SColor colorLeftDown, SColor colorRightDown,
+			const core::rect<s32>* clip = nullptr) IRR_OVERRIDE
+	{
+		const SColor colors[4] = { colorLeftUp, colorRightUp, colorRightDown, colorLeftDown };
+		const bool blend = colorLeftUp.getAlpha() < 255 || colorRightUp.getAlpha() < 255 ||
+				colorLeftDown.getAlpha() < 255 || colorRightDown.getAlpha() < 255;
+		drawQuad2D(nullptr, pos, core::rect<f32>(0, 0, 1, 1), colors, clip, blend, false);
+	}
+
+	void draw2DLine(const core::position2d<s32>& start, const core::position2d<s32>& end,
+			SColor color = SColor(255,255,255,255)) IRR_OVERRIDE
+	{
+		if (start.X == end.X || start.Y == end.Y)
+		{
+			//! Covers both end pixels, whichever way the line runs
+			const core::rect<s32> line(core::min_(start.X, end.X), core::min_(start.Y, end.Y),
+					core::max_(start.X, end.X) + 1, core::max_(start.Y, end.Y) + 1);
+			draw2DRectangle(line, color, color, color, color, nullptr);
+			return;
+		}
+
+		//! A strip 1 pixel across from the outer edge of the first pixel to that of the last; its
+		//! corners go round the same way as those of the other 2D quads
+		const f32 dx = (f32)(end.X - start.X), dy = (f32)(end.Y - start.Y);
+		const bool xMajor = core::abs_(dx) >= core::abs_(dy);
+		const f32 steps = core::abs_(xMajor ? dx : dy);
+		const f32 ex = dx * 0.5f / steps, ey = dy * 0.5f / steps;
+		const f32 nx = xMajor ? 0.f : ey, ny = xMajor ? -ex : 0.f;
+		const f32 x0 = start.X + 0.5f - ex, y0 = start.Y + 0.5f - ey;
+		const f32 x1 = end.X + 0.5f + ex, y1 = end.Y + 0.5f + ey;
+		const S3DVertex quad[4] = {
+			S3DVertex(x0 + nx, y0 + ny, 0, 0, 0, 1, color, 0, 0),
+			S3DVertex(x1 + nx, y1 + ny, 0, 0, 0, 1, color, 0, 0),
+			S3DVertex(x1 - nx, y1 - ny, 0, 0, 0, 1, color, 0, 0),
+			S3DVertex(x0 - nx, y0 - ny, 0, 0, 0, 1, color, 0, 0) };
+		drawQuads2D(nullptr, quad, 1, nullptr, color.getAlpha() < 255, false);
+	}
+
+	void drawPixel(u32 x, u32 y, const SColor& color) IRR_OVERRIDE
+	{
+		draw2DRectangle(core::rect<s32>((s32)x, (s32)y, (s32)x + 1, (s32)y + 1), color, color,
+				color, color, nullptr);
+	}
+
+protected:
+	//! Draws 2D quads sharing a texture and state in 1 draw; a clip given lies inside the
+	//! current target and is not empty
+	virtual void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
+			const core::rect<s32>* clip, bool alpha, bool alphaChannel) = 0;
+
+	void drawQuad2D(const ITexture* texture, const core::rect<s32>& dest, const core::rect<f32>& uv,
+			const SColor* colors, const core::rect<s32>* clip, bool alpha, bool alphaChannel)
+	{
+		if (!dest.isValid())
+			return;
+
+		//! A quad wholly inside the clip draws without it, one wholly outside not at all
+		core::rect<s32> area;
+		if (clip)
+		{
+			if (!clipArea(*clip, area))
+				return;
+			core::rect<s32> visible = dest;
+			visible.clipAgainst(area);
+			if (visible.getWidth() <= 0 || visible.getHeight() <= 0)
+				return;
+			clip = visible == dest ? nullptr : &area;
+		}
+
+		const f32 x0 = (f32)dest.UpperLeftCorner.X, y0 = (f32)dest.UpperLeftCorner.Y;
+		const f32 x1 = (f32)dest.LowerRightCorner.X, y1 = (f32)dest.LowerRightCorner.Y;
+		const S3DVertex quad[4] = {
+			S3DVertex(x0, y0, 0, 0, 0, 1, colors[0], uv.UpperLeftCorner.X, uv.UpperLeftCorner.Y),
+			S3DVertex(x1, y0, 0, 0, 0, 1, colors[1], uv.LowerRightCorner.X, uv.UpperLeftCorner.Y),
+			S3DVertex(x1, y1, 0, 0, 0, 1, colors[2], uv.LowerRightCorner.X, uv.LowerRightCorner.Y),
+			S3DVertex(x0, y1, 0, 0, 0, 1, colors[3], uv.UpperLeftCorner.X, uv.LowerRightCorner.Y) };
+		drawQuads2D(texture, quad, 1, clip, alpha, alphaChannel);
+	}
+
+	const SMaterial& material2D() const
+	{
+		return this->OverrideMaterial2DEnabled ? this->OverrideMaterial2D : this->InitMaterial2D;
+	}
+
+	//! The clip within the current target into area; false when nothing of it is left
+	bool clipArea(const core::rect<s32>& clip, core::rect<s32>& area) const
+	{
+		const core::dimension2d<u32>& target = this->getCurrentRenderTargetSize();
+		area = core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height);
+		area.clipAgainst(clip);
+		return area.getWidth() > 0 && area.getHeight() > 0;
+	}
+
+	//! Quads of a 2D batch, reused between draws
+	std::vector<S3DVertex> BatchQuads;
+};
+
+
+//! Transforms, 2D drawing as quads, the fixed pipeline's constants and the prebuilt programs
+template <class TRenderer, class TProgram>
+class CDriverCommon : public CDriver2D<CNullDriver>
+{
+public:
+	CDriverCommon(io::IFileSystem* io, const core::dimension2d<u32>& screenSize) :
+			CDriver2D<CNullDriver>(io, screenSize)
 	{
 		//! Pooled meshes leave their chunks after 100 frames unused
 		HWBufferIdleFrames = 100;
@@ -1600,118 +1769,6 @@ public:
 			ShaderMaterials.push_back(0);
 		ShaderMaterials[(u32)type] = renderer;
 		return type;
-	}
-
-	void draw2DImageBatch(const video::ITexture* texture,
-			const core::array<core::position2d<s32> >& positions,
-			const core::array<core::rect<s32> >& sourceRects,
-			const core::rect<s32>* clipRect = 0,
-			SColor color = SColor(255, 255, 255, 255),
-			bool useAlphaChannelOfTexture = false) IRR_OVERRIDE
-	{
-		const u32 count = core::min_(positions.size(), sourceRects.size());
-		if (!texture || !count)
-			return;
-
-		const core::dimension2du& size = texture->getOriginalSize();
-		BatchQuads.set_used(0);
-
-		for (u32 i = 0; i < count; ++i)
-		{
-			const core::rect<s32>& source = sourceRects[i];
-			if (!source.isValid())
-				continue;
-
-			core::rect<s32> dest(positions[i], source.getSize());
-			if (clipRect)
-			{
-				core::rect<s32> visible = dest;
-				visible.clipAgainst(*clipRect);
-				if (visible.getWidth() <= 0 || visible.getHeight() <= 0)
-					continue;
-			}
-
-			const f32 u0 = (f32)source.UpperLeftCorner.X / (f32)size.Width;
-			const f32 v0 = (f32)source.UpperLeftCorner.Y / (f32)size.Height;
-			const f32 u1 = (f32)source.LowerRightCorner.X / (f32)size.Width;
-			const f32 v1 = (f32)source.LowerRightCorner.Y / (f32)size.Height;
-			const f32 x0 = (f32)dest.UpperLeftCorner.X, y0 = (f32)dest.UpperLeftCorner.Y;
-			const f32 x1 = (f32)dest.LowerRightCorner.X, y1 = (f32)dest.LowerRightCorner.Y;
-
-			BatchQuads.push_back(S3DVertex(x0, y0, 0, 0, 0, 1, color, u0, v0));
-			BatchQuads.push_back(S3DVertex(x1, y0, 0, 0, 0, 1, color, u1, v0));
-			BatchQuads.push_back(S3DVertex(x1, y1, 0, 0, 0, 1, color, u1, v1));
-			BatchQuads.push_back(S3DVertex(x0, y1, 0, 0, 0, 1, color, u0, v1));
-		}
-
-		drawQuads2D(texture, BatchQuads.pointer(), BatchQuads.size() / 4, clipRect,
-				color.getAlpha() < 255, useAlphaChannelOfTexture);
-	}
-
-	void draw2DImage(const video::ITexture* texture, const core::position2d<s32>& destPos,
-			const core::rect<s32>& sourceRect, const core::rect<s32>* clipRect = 0,
-			SColor color = SColor(255,255,255,255),
-			bool useAlphaChannelOfTexture = false) IRR_OVERRIDE
-	{
-		const SColor colors[4] = { color, color, color, color };
-		draw2DImage(texture, core::rect<s32>(destPos, sourceRect.getSize()), sourceRect, clipRect,
-				colors, useAlphaChannelOfTexture);
-	}
-
-	//! A reversed source is drawn mirrored
-	void draw2DImage(const video::ITexture* texture, const core::rect<s32>& destRect,
-			const core::rect<s32>& sourceRect, const core::rect<s32>* clipRect = 0,
-			const video::SColor* const colors = 0,
-			bool useAlphaChannelOfTexture = false) IRR_OVERRIDE
-	{
-		if (!texture)
-			return;
-
-		const SColor white(255, 255, 255, 255);
-		const SColor plain[4] = { white, white, white, white };
-		const core::dimension2du& size = texture->getOriginalSize();
-		const core::rect<f32> uv(
-				(f32)sourceRect.UpperLeftCorner.X / (f32)size.Width,
-				(f32)sourceRect.UpperLeftCorner.Y / (f32)size.Height,
-				(f32)sourceRect.LowerRightCorner.X / (f32)size.Width,
-				(f32)sourceRect.LowerRightCorner.Y / (f32)size.Height);
-		const SColor* const from = colors ? colors : plain;
-		//! Colours arrive upper left, lower left, lower right, upper right
-		const SColor corners[4] = { from[0], from[3], from[2], from[1] };
-		const bool alpha = from[0].getAlpha() < 255 || from[1].getAlpha() < 255 ||
-				from[2].getAlpha() < 255 || from[3].getAlpha() < 255;
-		drawQuad2D(texture, destRect, uv, corners, clipRect, alpha, useAlphaChannelOfTexture);
-	}
-
-	void draw2DRectangle(const core::rect<s32>& pos, SColor colorLeftUp, SColor colorRightUp,
-			SColor colorLeftDown, SColor colorRightDown,
-			const core::rect<s32>* clip = 0) IRR_OVERRIDE
-	{
-		core::rect<s32> area = pos;
-		if (clip)
-			area.clipAgainst(*clip);
-
-		const SColor colors[4] = { colorLeftUp, colorRightUp, colorRightDown, colorLeftDown };
-		const bool blend = colorLeftUp.getAlpha() < 255 || colorRightUp.getAlpha() < 255 ||
-				colorLeftDown.getAlpha() < 255 || colorRightDown.getAlpha() < 255;
-		drawQuad2D(0, area, core::rect<f32>(0, 0, 1, 1), colors, 0, blend, false);
-	}
-
-	void draw2DLine(const core::position2d<s32>& start, const core::position2d<s32>& end,
-			SColor color = SColor(255,255,255,255)) IRR_OVERRIDE
-	{
-		if (start.X == end.X || start.Y == end.Y)
-		{
-			//! Covers both end pixels, whichever way the line runs
-			const core::rect<s32> line(core::min_(start.X, end.X), core::min_(start.Y, end.Y),
-					core::max_(start.X, end.X) + 1, core::max_(start.Y, end.Y) + 1);
-			draw2DRectangle(line, color, color, color, color, 0);
-			return;
-		}
-
-		linePixels(start, end, color, BatchQuads);
-		drawQuads2D(0, BatchQuads.pointer(), BatchQuads.size() / 4, 0, color.getAlpha() < 255,
-				false);
 	}
 
 	//! Line lists go as draw3DLine draws them, triangle lists to drawTriangleList
@@ -1879,35 +1936,10 @@ protected:
 	virtual void drawTriangleList(const void* vertices, u32 vertexCount, const void* indexList,
 			u32 indexCount, E_VERTEX_TYPE vType, E_INDEX_TYPE iType) = 0;
 
-	//! Draws 2D quads sharing a texture and state in 1 draw
-	virtual void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
-			const core::rect<s32>* clip, bool alpha, bool alphaChannel) = 0;
-
-	void drawQuad2D(const ITexture* texture, const core::rect<s32>& dest, const core::rect<f32>& uv,
-			const SColor* colors, const core::rect<s32>* clip, bool alpha, bool alphaChannel)
-	{
-		if (!dest.isValid())
-			return;
-
-		const f32 x0 = (f32)dest.UpperLeftCorner.X, y0 = (f32)dest.UpperLeftCorner.Y;
-		const f32 x1 = (f32)dest.LowerRightCorner.X, y1 = (f32)dest.LowerRightCorner.Y;
-		const S3DVertex quad[4] = {
-			S3DVertex(x0, y0, 0, 0, 0, 1, colors[0], uv.UpperLeftCorner.X, uv.UpperLeftCorner.Y),
-			S3DVertex(x1, y0, 0, 0, 0, 1, colors[1], uv.LowerRightCorner.X, uv.UpperLeftCorner.Y),
-			S3DVertex(x1, y1, 0, 0, 0, 1, colors[2], uv.LowerRightCorner.X, uv.LowerRightCorner.Y),
-			S3DVertex(x0, y1, 0, 0, 0, 1, colors[3], uv.UpperLeftCorner.X, uv.LowerRightCorner.Y) };
-		drawQuads2D(texture, quad, 1, clip, alpha, alphaChannel);
-	}
-
 	//! Pixels to clip space of the render target, origin top left
 	core::matrix4 ortho2D() const
 	{
 		return driverOrtho2D(getCurrentRenderTargetSize());
-	}
-
-	const SMaterial& material2D() const
-	{
-		return OverrideMaterial2DEnabled ? OverrideMaterial2D : InitMaterial2D;
 	}
 
 	//! Matrices of a 3D draw with the current material
@@ -1977,8 +2009,6 @@ protected:
 	//! Projection times view, recomputed when either changes
 	core::matrix4 ViewProjection;
 	bool ViewProjectionStale = true;
-	//! Quads of a 2D batch or line, reused between draws
-	core::array<S3DVertex> BatchQuads;
 	//! Prebuilt programs, the renderers of their materials by type, and the current material's
 	core::array<TProgram*> Programs;
 	core::array<TRenderer*> ShaderMaterials;
