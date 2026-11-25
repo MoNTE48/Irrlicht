@@ -439,6 +439,30 @@ ITexture* CNullDriver::addTextureCubemap(const io::path& name, IImage* imagePosX
 	return t;
 }
 
+ITexture* CNullDriver::addTexture2DArray(const io::path& name, const core::array<IImage*>& images,
+		const core::array<ITexture*>* views)
+{
+	if (0 == name.size() || images.empty() || !checkImage(images))
+		return 0;
+
+	ITexture* t = createDeviceDependentTexture2DArray(name, images);
+	if (t)
+	{
+		addTexture(t);
+		t->drop();
+	}
+	for (u32 i = 0; t && views && i < views->size() && i < images.size(); ++i)
+	{
+		ITexture* texture = (*views)[i];
+		if (texture && texture->getDriverType() == t->getDriverType() &&
+				texture->getType() == ETT_2D && !texture->isRenderTarget() &&
+				!texture->hasMipMaps() && texture->getSize() == t->getSize() &&
+				texture->getColorFormat() == t->getColorFormat())
+			makeTextureView(texture, t, i);
+	}
+	return t;
+}
+
 ITexture* CNullDriver::addTextureCubemap(const irr::u32 sideLen, const io::path& name, ECOLOR_FORMAT format)
 {
 	if ( 0 == sideLen )

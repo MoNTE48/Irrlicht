@@ -105,6 +105,10 @@ namespace video
 
 		virtual ITexture* addTextureCubemap(const irr::u32 sideLen, const io::path& name, ECOLOR_FORMAT format = ECF_A8R8G8B8) IRR_OVERRIDE;
 
+		virtual ITexture* addTexture2DArray(const io::path& name,
+				const core::array<IImage*>& images,
+				const core::array<ITexture*>* views = 0) IRR_OVERRIDE;
+
 		virtual void setJointMatrices(const core::matrix4* matrices, u32 count) IRR_OVERRIDE
 		{
 			JointMatrices = matrices;
@@ -745,6 +749,14 @@ namespace video
 		virtual ITexture* createDeviceDependentTexture(const io::path& name, IImage* image);
 
 		virtual ITexture* createDeviceDependentTextureCubemap(const io::path& name, const core::array<IImage*>& image);
+
+		//! None by default: only drivers with EVDF_TEXTURE_2D_ARRAY make them
+		virtual ITexture* createDeviceDependentTexture2DArray(const io::path& name,
+				const core::array<IImage*>& images) { return 0; }
+
+		//! Makes a 2D texture of the array's size and format without levels a view of a layer
+		virtual bool makeTextureView(ITexture* texture, ITexture* array,
+				u32 layer) { return false; }
 
 		//! checks triangle count and print warning if wrong
 		bool checkPrimitiveCount(u32 prmcnt) const;

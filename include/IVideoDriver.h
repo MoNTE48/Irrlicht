@@ -382,6 +382,16 @@ namespace video
 		\return Pointer to the newly created texture. 	*/
 		virtual ITexture* addTextureCubemap(const irr::u32 sideLen, const io::path& name, ECOLOR_FORMAT format = ECF_A8R8G8B8) = 0;
 
+		//! Creates a 2D array texture, a layer for each image; all images have one size and format
+		/** \param views The 2D textures of the images by layer, or 0. Where the driver can, each of
+		the array's size and format without mip levels becomes a view of its layer and frees its
+		memory, all of it when ETCF_ARRAY_LAYER was on at its creation.
+		\return The texture, or 0 where the driver has none of them (see EVDF_TEXTURE_2D_ARRAY).
+		This pointer should not be dropped. */
+		virtual ITexture* addTexture2DArray(const io::path& name,
+				const core::array<IImage*>& images,
+				const core::array<ITexture*>* views = 0) = 0;
+
 		//! The joint matrices a vertex shader skins the following draws with, none after them
 		virtual void setJointMatrices(const core::matrix4* matrices, u32 count) = 0;
 

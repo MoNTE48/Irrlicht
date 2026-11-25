@@ -100,6 +100,11 @@ enum E_TEXTURE_CREATION_FLAG
 	  */
 	ETCF_AUTO_GENERATE_MIP_MAPS = 0x00000100,
 
+	//! The texture may become a view of a layer of a 2D array (see IVideoDriver::addTexture2DArray)
+	/** Default is false. Drivers that make such views keep it apart from other textures, so its
+	memory is freed whole once it is a view. */
+	ETCF_ARRAY_LAYER = 0x00000400,
+
 	/** This flag is never used, it only forces the compiler to compile
 	these enumeration values to 32 bit. */
 	ETCF_FORCE_32_BIT_DO_NOT_USE = 0x7fffffff
@@ -165,7 +170,10 @@ enum E_TEXTURE_TYPE
 	ETT_2D,
 
 	//! Cubemap texture.
-	ETT_CUBEMAP
+	ETT_CUBEMAP,
+
+	//! 2D array texture of IVideoDriver::addTexture2DArray, a layer for each image
+	ETT_2D_ARRAY
 };
 
 //! Interface of a Video Driver dependent Texture.

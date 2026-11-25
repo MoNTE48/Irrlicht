@@ -241,6 +241,8 @@ struct SVulkanImageBlock
 	u32 Used = 0;
 	//! Free ranges sorted by start
 	std::vector<SVulkanRange> Free;
+	//! Holds only textures that may become views of array layers (ETCF_ARRAY_LAYER)
+	bool Apart = false;
 };
 
 
@@ -263,6 +265,8 @@ struct SVulkanTextureWrite
 	//! Mip levels, built from level 0 after the copy
 	u32 Levels = 1;
 	bool First = false;
+	//! The layer of an array texture it fills
+	u32 Layer = 0;
 	//! Arena range holding the staged pixels, which start at Offset; none clears the image
 	SVulkanArena* Arena = nullptr;
 	u32 Base = 0;
@@ -637,8 +641,8 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	std::vector<SVulkanTextureWrite> Writes;
 	u32 WriteBytes = 0;
 	std::vector<SVulkanTextureWrite> Staged[VULKAN_FRAMES_IN_FLIGHT];
-	//! Pixels that found no memory, with their mip levels; they try again each frame
-	std::vector<std::tuple<VkImage, IImage*, u32> > Waiting;
+	//! Pixels that found no memory, with their mip levels and layer; they try again each frame
+	std::vector<std::tuple<VkImage, IImage*, u32, u32> > Waiting;
 	//! Textures that found no memory for their image; they try again each frame
 	std::vector<CVulkanTexture*> Unmade;
 	//! Copies waited for at once, outside the frames
@@ -938,15 +942,15 @@ static void freeRange(std::vector<SVulkanRange>& free, u32 base, u32 bytes)
 }
 
 
-//! First fit among the type's blocks, else a new block
+//! First fit among the type's blocks, else a new block; apart takes blocks of their own
 static VkDeviceMemory takeImageRange(CVulkanDriver::SImpl* impl, const VkMemoryRequirements& needs,
-		u32 type, SVulkanImage& out)
+		u32 type, SVulkanImage& out, bool apart)
 {
 	const u32 bytes = (u32)needs.size;
 	const u32 mask = (u32)needs.alignment - 1;
 	for (SVulkanImageBlock* block : impl->ImageBlocks)
 	{
-		if (block->Type != type)
+		if (block->Type != type || block->Apart != apart)
 			continue;
 		std::vector<SVulkanRange>& free = block->Free;
 		for (size_t i = 0; i < free.size(); ++i)
@@ -983,8 +987,8 @@ static VkDeviceMemory takeImageRange(CVulkanDriver::SImpl* impl, const VkMemoryR
 		return VK_NULL_HANDLE;
 	}
 	impl->ImageBlocks.push_back(new SVulkanImageBlock{ memory, type, 0,
-			{ { 0u, VULKAN_IMAGE_BLOCK_BYTES } } });
-	return takeImageRange(impl, needs, type, out);
+			{ { 0u, VULKAN_IMAGE_BLOCK_BYTES } }, apart });
+	return takeImageRange(impl, needs, type, out, apart);
 }
 
 
@@ -1020,16 +1024,19 @@ static VkImageAspectFlags aspectsOf(VkFormat format)
 }
 
 
-//! lasting: false when memory ran out, so a later try may succeed
+//! lasting: false when memory ran out, so a later try may succeed; layers make an array texture,
+//! viewed as an array even with one layer; apart puts a small image in blocks of their own
 static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkFormat format,
-		VkImageUsageFlags usage, SVulkanImage& out, u32 levels = 1, bool* lasting = nullptr)
+		VkImageUsageFlags usage, SVulkanImage& out, u32 levels = 1, bool* lasting = nullptr,
+		u32 layers = 0, bool apart = false)
 {
 	const bool depth = (usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0;
+	const u32 arrayLayers = core::max_(layers, 1u);
 
 	const VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, nullptr, 0,
-			VK_IMAGE_TYPE_2D, format, { width, height, 1 }, levels, 1, VK_SAMPLE_COUNT_1_BIT,
-			VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr,
-			VK_IMAGE_LAYOUT_UNDEFINED };
+			VK_IMAGE_TYPE_2D, format, { width, height, 1 }, levels, arrayLayers,
+			VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0,
+			nullptr, VK_IMAGE_LAYOUT_UNDEFINED };
 	const VkResult created = impl->Vk.vkCreateImage(impl->Device, &info, nullptr, &out.Image);
 	if (created != VK_SUCCESS)
 	{
@@ -1052,7 +1059,7 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 	VkDeviceMemory memory = VK_NULL_HANDLE;
 	VkResult result = VK_SUCCESS;
 	if (type >= 0 && !depth && needs.size <= VULKAN_IMAGE_BLOCK_BYTES / 2)
-		memory = takeImageRange(impl, needs, (u32)type, out);
+		memory = takeImageRange(impl, needs, (u32)type, out, apart);
 	else if (type >= 0 &&
 			(result = impl->Vk.vkAllocateMemory(impl->Device, &alloc, nullptr, &out.Memory)) ==
 			VK_SUCCESS)
@@ -1079,8 +1086,8 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 	}
 
 	const VkImageViewCreateInfo view = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0,
-			out.Image, VK_IMAGE_VIEW_TYPE_2D, format, {},
-			{ depth ? aspectsOf(format) : VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1 } };
+			out.Image, layers ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, format, {},
+			{ depth ? aspectsOf(format) : VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, arrayLayers } };
 	if (const VkResult viewed = impl->Vk.vkCreateImageView(impl->Device, &view, nullptr, &out.View);
 			viewed != VK_SUCCESS)
 	{
@@ -1093,7 +1100,7 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 
 
 static void transition(CVulkanDriver::SImpl* impl, VkCommandBuffer commands, VkImage image,
-		VkImageLayout from, VkImageLayout to)
+		VkImageLayout from, VkImageLayout to, u32 layer = 0)
 {
 	const auto useOf = [](VkImageLayout layout, bool source) -> std::pair<VkAccessFlags,
 			VkPipelineStageFlags>
@@ -1134,7 +1141,7 @@ static void transition(CVulkanDriver::SImpl* impl, VkCommandBuffer commands, VkI
 			VK_IMAGE_ASPECT_COLOR_BIT : aspectsOf(impl->DepthFormat);
 	const VkImageMemoryBarrier barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
 			srcAccess, dstAccess, from, to,
-			VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, image, { aspects, 0, 1, 0, 1 } };
+			VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, image, { aspects, 0, 1, layer, 1 } };
 	impl->Vk.vkCmdPipelineBarrier(commands, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1,
 			&barrier);
 }
@@ -1313,7 +1320,7 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 				write.First ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_QUEUE_FAMILY_IGNORED,
 				VK_QUEUE_FAMILY_IGNORED,
-				write.Image, { VK_IMAGE_ASPECT_COLOR_BIT, 0, write.Levels, 0, 1 } });
+				write.Image, { VK_IMAGE_ASPECT_COLOR_BIT, 0, write.Levels, write.Layer, 1 } });
 		//! The levels a blit read end as transfer sources, the last one as the destination
 		if (write.Levels > 1 && write.Arena)
 		{
@@ -1351,8 +1358,9 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &all);
 			continue;
 		}
-		const VkBufferImageCopy copy = { write.Offset, 0, 0, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-				{}, { write.Width, write.Height, 1 } };
+		const VkBufferImageCopy copy = { write.Offset, 0, 0,
+				{ VK_IMAGE_ASPECT_COLOR_BIT, 0, write.Layer, 1 }, {},
+				{ write.Width, write.Height, 1 } };
 		impl->Vk.vkCmdCopyBufferToImage(commands, write.Arena->Buffer.Buffer, write.Image,
 				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
 	}
@@ -1436,9 +1444,9 @@ static bool buildsMipmaps(const CVulkanDriver::SImpl* impl, ECOLOR_FORMAT format
 
 //! Stages pixels for the next upload, false without memory; A8R8G8B8 is B8G8R8A8 there
 static bool stageTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
-		const IImage* pixels, bool first, u32 levels)
+		const IImage* pixels, bool first, u32 levels, u32 layer = 0)
 {
-	SVulkanTextureWrite write{ image, levels, first };
+	SVulkanTextureWrite write{ image, levels, first, layer };
 	const auto [width, height] = pixels->getDimension();
 	const u32 bytes = (u32)pixels->getImageDataSizeInBytes();
 	//! Vulkan requires copy offsets aligned to 4 bytes at least
@@ -1459,7 +1467,8 @@ static bool stageTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
 	write.Width = width;
 	write.Height = height;
 	const auto waiting = std::find_if(impl->Writes.begin(), impl->Writes.end(),
-			[image](const SVulkanTextureWrite& other) { return other.Image == image; });
+			[image, layer](const SVulkanTextureWrite& other)
+			{ return other.Image == image && other.Layer == layer; });
 	if (waiting != impl->Writes.end())
 	{
 		write.First = waiting->First;
@@ -1478,11 +1487,12 @@ static bool stageTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
 }
 
 
-static void dropWaiting(CVulkanDriver::SImpl* impl, VkImage image)
+//! Drops the waiting pixels of a layer of the image, of all its layers by default
+static void dropWaiting(CVulkanDriver::SImpl* impl, VkImage image, u32 layer = ~0u)
 {
 	auto& waiting = impl->Waiting;
 	for (size_t i = 0; i < waiting.size();)
-		if (std::get<0>(waiting[i]) == image)
+		if (std::get<0>(waiting[i]) == image && (layer == ~0u || std::get<3>(waiting[i]) == layer))
 		{
 			std::get<1>(waiting[i])->drop();
 			waiting.erase(waiting.begin() + (ptrdiff_t)i);
@@ -1494,18 +1504,18 @@ static void dropWaiting(CVulkanDriver::SImpl* impl, VkImage image)
 
 //! Pixels without memory wait for a frame with it; a new image is transparent till then
 static void queueTextureWrite(CVulkanDriver::SImpl* impl, VkImage image,
-		const IImage* pixels, bool first, u32 levels = 1)
+		const IImage* pixels, bool first, u32 levels = 1, u32 layer = 0)
 {
-	dropWaiting(impl, image);
+	dropWaiting(impl, image, layer);
 	const core::dimension2du size = pixels->getDimension();
 	if (!image || !size.Width || !size.Height ||
-			stageTextureWrite(impl, image, pixels, first, levels))
+			stageTextureWrite(impl, image, pixels, first, levels, layer))
 		return;
 
 	IImage* copy = new CImage(pixels->getColorFormat(), size, pixels->getData(), false);
-	impl->Waiting.emplace_back(image, copy, levels);
+	impl->Waiting.emplace_back(image, copy, levels, layer);
 	if (first)
-		impl->Writes.push_back({ image, levels, true });
+		impl->Writes.push_back({ image, levels, true, layer });
 }
 
 
@@ -1515,11 +1525,11 @@ static void retryWaiting(CVulkanDriver::SImpl* impl)
 	auto& waiting = impl->Waiting;
 	for (size_t left = waiting.size(); left; --left)
 	{
-		const auto [image, pixels, levels] = waiting.front();
+		const auto [image, pixels, levels, layer] = waiting.front();
 		waiting.erase(waiting.begin());
-		if (!stageTextureWrite(impl, image, pixels, false, levels))
+		if (!stageTextureWrite(impl, image, pixels, false, levels, layer))
 		{
-			waiting.emplace_back(image, pixels, levels);
+			waiting.emplace_back(image, pixels, levels, layer);
 			return;
 		}
 		pixels->drop();
@@ -1527,7 +1537,7 @@ static void retryWaiting(CVulkanDriver::SImpl* impl)
 }
 
 
-static bool readTexture(CVulkanDriver::SImpl* impl, VkImage image, IImage* out)
+static bool readTexture(CVulkanDriver::SImpl* impl, VkImage image, IImage* out, u32 layer)
 {
 	flushWrites(impl);
 
@@ -1539,13 +1549,13 @@ static bool readTexture(CVulkanDriver::SImpl* impl, VkImage image, IImage* out)
 		return false;
 
 	transition(impl, commands, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-	const VkBufferImageCopy copy = { 0, 0, 0, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, {},
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, layer);
+	const VkBufferImageCopy copy = { 0, 0, 0, { VK_IMAGE_ASPECT_COLOR_BIT, 0, layer, 1 }, {},
 			{ width, height, 1 } };
 	impl->Vk.vkCmdCopyImageToBuffer(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 			staging.Buffer, 1, &copy);
 	transition(impl, commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, layer);
 
 	const bool read = finishOneOff(impl);
 	if (read)
@@ -1571,7 +1581,7 @@ public:
 				textureFormatFor(driver, packs(driver->Impl, image->getColorFormat()),
 						image->getColorFormat()),
 				keepImage),
-		Driver(driver)
+		Driver(driver), Apart(driver->getTextureCreationFlag(ETCF_ARRAY_LAYER))
 	{
 		HasMipMaps = Driver->getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) &&
 				(Size.Width > 1 || Size.Height > 1) && buildsMipmaps(Driver->Impl, ColorFormat);
@@ -1594,6 +1604,36 @@ public:
 			os::Printer::log("Could not make a Vulkan texture for", name.c_str(), ELL_ERROR);
 		}
 		settle(keepImage);
+	}
+
+	//! A 2D array of images of one size, a layer each, without levels; the processor keeps no copy,
+	//! the views of its layers read it back
+	CVulkanTexture(const io::path& name, const core::array<IImage*>& images,
+			CVulkanDriver* driver)
+		: CDriverTexture(name, EDT_VULKAN), Driver(driver), Layers(images.size())
+	{
+		Type = ETT_2D_ARRAY;
+		const ECOLOR_FORMAT original = images[0]->getColorFormat();
+		setFormatAndSize(original,
+				textureFormatFor(driver, packs(driver->Impl, original), original),
+				images[0]->getDimension());
+		if (!makeImage(Driver->Impl, Size.Width, Size.Height,
+				textureFormatOf(Driver->Impl, ColorFormat), VK_IMAGE_USAGE_SAMPLED_BIT |
+				VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, Pixels, 1,
+				nullptr, Layers))
+			return;
+		for (u32 i = 0; i < Layers; ++i)
+		{
+			IImage* layer = inFormat(images[i], ColorFormat);
+			const bool staged = stageTextureWrite(Driver->Impl, Pixels.Image, layer, true, 1, i);
+			layer->drop();
+			//! Without memory to stage a layer the array is not made
+			if (!staged)
+			{
+				retireTexture(Driver->Impl, Pixels);
+				return;
+			}
+		}
 	}
 
 	//! A render target's colour in the swapchain's format or a float one the device takes, cleared
@@ -1645,12 +1685,41 @@ public:
 	//! The image a render target draws into, none for other textures
 	VkImage targetImage() const { return IsRenderTarget ? Pixels.Image : VK_NULL_HANDLE; }
 
+	//! Makes the texture a view of a layer of an array of its format, freeing its own memory
+	bool viewLayer(CVulkanTexture* array, u32 layer)
+	{
+		CVulkanDriver::SImpl* impl = Driver->Impl;
+		if (!Pixels.Image || Layers || ViewOf || !array->Pixels.Image || layer >= array->Layers)
+			return false;
+		const VkImageViewCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0,
+				array->Pixels.Image, VK_IMAGE_VIEW_TYPE_2D, textureFormatOf(impl, ColorFormat), {},
+				{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, layer, 1 } };
+		VkImageView view = VK_NULL_HANDLE;
+		if (const VkResult result = impl->Vk.vkCreateImageView(impl->Device, &info, nullptr, &view);
+				result != VK_SUCCESS)
+		{
+			reportFailure("vkCreateImageView of an array layer", result);
+			return false;
+		}
+		retireTexture(impl, Pixels);
+		Pixels.View = view;
+		holdArray(array, layer);
+		return true;
+	}
+
 private:
-	bool made() const IRR_OVERRIDE { return Pixels.Image != VK_NULL_HANDLE; }
-	void read(IImage* into) IRR_OVERRIDE { readTexture(Driver->Impl, Pixels.Image, into); }
+	//! The image of the pixels, the array's for a view
+	VkImage image() const
+	{
+		return ViewOf ? static_cast<const CVulkanTexture*>(ViewOf)->Pixels.Image : Pixels.Image;
+	}
+
+	//! lock() reads and writes a 2D texture only, a view through its layer
+	bool made() const IRR_OVERRIDE { return image() != VK_NULL_HANDLE && !Layers; }
+	void read(IImage* into) IRR_OVERRIDE { readTexture(Driver->Impl, image(), into, ViewLayer); }
 	void write(const IImage* pixels) IRR_OVERRIDE
 	{
-		queueTextureWrite(Driver->Impl, Pixels.Image, pixels, false, Levels);
+		queueTextureWrite(Driver->Impl, image(), pixels, false, Levels, ViewLayer);
 	}
 
 	bool make(const IImage* pixels, bool* lasting)
@@ -1658,7 +1727,8 @@ private:
 		const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT |
 				VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 		if (!makeImage(Driver->Impl, Size.Width, Size.Height,
-				textureFormatOf(Driver->Impl, ColorFormat), usage, Pixels, Levels, lasting))
+				textureFormatOf(Driver->Impl, ColorFormat), usage, Pixels, Levels, lasting, 0,
+				Apart))
 			return false;
 		queueTextureWrite(Driver->Impl, Pixels.Image, pixels, true, Levels);
 		return true;
@@ -1667,6 +1737,10 @@ private:
 	CVulkanDriver* Driver = nullptr;
 	SVulkanImage Pixels;
 	u32 Levels = 1;
+	//! Those of an array texture, none for a 2D one
+	u32 Layers = 0;
+	//! Its memory goes apart, as it may become a view of an array layer
+	bool Apart = false;
 	bool Nearest = false;
 };
 
@@ -3203,7 +3277,8 @@ bool CVulkanDriver::genericDriverInit()
 //! Frees a texture's image once no frame in flight reads it
 static void retireTexture(CVulkanDriver::SImpl* impl, SVulkanImage& image)
 {
-	if (!impl->Device || !image.Image)
+	//! A view of an array layer has only its view
+	if (!impl->Device || (!image.Image && !image.View))
 		return;
 
 	for (auto it = impl->TextureSets.begin(); it != impl->TextureSets.end();)
@@ -4652,6 +4727,30 @@ bool CVulkanDriver::queryFeature(E_VIDEO_DRIVER_FEATURE feature) const
 	default:
 		return CDriverCommon::queryFeature(feature);
 	}
+}
+
+
+bool CVulkanDriver::makeTextureView(ITexture* texture, ITexture* array, u32 layer)
+{
+	return static_cast<CVulkanTexture*>(texture)->viewLayer(static_cast<CVulkanTexture*>(array),
+			layer);
+}
+
+
+ITexture* CVulkanDriver::createDeviceDependentTexture2DArray(const io::path& name,
+		const core::array<IImage*>& images)
+{
+	if (!Impl->Device || images.size() > Impl->Properties.limits.maxImageArrayLayers ||
+			!fitsTexture(images[0]->getDimension()))
+		return nullptr;
+
+	CVulkanTexture* texture = new CVulkanTexture(name, images, this);
+	if (!texture->view())
+	{
+		texture->drop();
+		return nullptr;
+	}
+	return texture;
 }
 
 

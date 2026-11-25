@@ -149,6 +149,9 @@ namespace video
 		//! A16B16G16R16F and A32B32G32R32F
 		EVDF_RENDER_TO_FLOAT_TEXTURE,
 
+		//! Support for 2D array textures, which IVideoDriver::addTexture2DArray makes
+		EVDF_TEXTURE_2D_ARRAY,
+
 		//! Support for skinning meshes in shaders by the joints of IVideoDriver::getJointMatrices
 		EVDF_SHADER_SKINNING,
 

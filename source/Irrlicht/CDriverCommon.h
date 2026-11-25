@@ -701,6 +701,8 @@ public:
 			Locked->drop();
 		if (Image)
 			Image->drop();
+		if (ViewOf)
+			ViewOf->drop();
 	}
 
 	void* lock(E_TEXTURE_LOCK_MODE mode = ETLM_READ_WRITE, u32 mipmapLevel = 0, u32 layer = 0,
@@ -780,6 +782,27 @@ protected:
 		Keep = keep;
 	}
 
+	//! The image grabbed if it is in the format, else a copy in it; the caller drops it
+	static IImage* inFormat(IImage* image, ECOLOR_FORMAT format)
+	{
+		if (image->getColorFormat() == format)
+		{
+			image->grab();
+			return image;
+		}
+		IImage* copy = new CImage(format, image->getDimension());
+		image->copyTo(copy);
+		return copy;
+	}
+
+	//! Holds the array whose layer the texture shows from now on
+	void holdArray(ITexture* array, u32 layer)
+	{
+		array->grab();
+		ViewOf = array;
+		ViewLayer = layer;
+	}
+
 	//! Drops the copy of the first upload unless the game keeps it
 	void settle(bool keep)
 	{
@@ -802,6 +825,9 @@ protected:
 	bool LockReadOnly = false;
 	//! Whether the game keeps the image, for a texture that waits for memory
 	bool Keep = false;
+	//! The array of a texture that is a view of its layer, which it reads and writes
+	ITexture* ViewOf = nullptr;
+	u32 ViewLayer = 0;
 };
 
 
@@ -1183,6 +1209,7 @@ public:
 		case EVDF_TEXTURE_NPOT:
 		case EVDF_TEXTURE_NSQUARE:
 		case EVDF_VERTEX_BUFFER_OBJECT:
+		case EVDF_TEXTURE_2D_ARRAY:
 		case EVDF_SHADER_SKINNING:
 			return true;
 		//! GLSL only with prebuilt programs

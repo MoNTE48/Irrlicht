@@ -217,6 +217,14 @@ static NS::SharedPtr<MTL::Texture> newTexture(MTL::Device* device, MTL::TextureD
 }
 
 
+//! Same bit layouts; Metal names packed formats from the lowest bit
+static MTL::PixelFormat texelFormat(ECOLOR_FORMAT format)
+{
+	return format == ECF_A1R5G5B5 ? MTL::PixelFormatBGR5A1Unorm : (format == ECF_R5G6B5 ?
+			MTL::PixelFormatB5G6R5Unorm : MTL::PixelFormatBGRA8Unorm);
+}
+
+
 class CMetalTexture : public CDriverTexture
 {
 public:
@@ -291,7 +299,84 @@ public:
 			reportFailure("newTexture for a render target");
 	}
 
+	//! A 2D array of images of one size, a layer each, without levels; the processor keeps no copy
+	CMetalTexture(const io::path& name, const core::array<IImage*>& images,
+			MTL::CommandQueue* queue, ECOLOR_FORMAT format, const u64* frames, SMetalHeaps* heaps)
+		: CDriverTexture(name, EDT_METAL), Frames(frames), Queue(queue), Heaps(heaps),
+		Layers(images.size())
+	{
+		Type = ETT_2D_ARRAY;
+		setFormatAndSize(images[0]->getColorFormat(), format, images[0]->getDimension());
+
+		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
+		MTL::TextureDescriptor* desc = MTL::TextureDescriptor::texture2DDescriptor(
+				texelFormat(ColorFormat), Size.Width, Size.Height, false);
+		desc->setTextureType(MTL::TextureType2DArray);
+		desc->setArrayLength(Layers);
+		desc->setUsage(MTL::TextureUsageShaderRead);
+		desc->setStorageMode(textureStorage(queue->device()));
+		Texture = newTexture(queue->device(), desc, Heaps);
+		if (!Texture)
+		{
+			reportFailure("newTexture for an array");
+			return;
+		}
+
+		const u32 bytes = Pitch * Size.Height;
+		const MTL::Region region = MTL::Region::Make2D(0, 0, Size.Width, Size.Height);
+		//! A texture the processor can't see is filled through one buffer of all layers
+		NS::SharedPtr<MTL::Buffer> staged;
+		if (Texture->storageMode() == MTL::StorageModePrivate)
+		{
+			staged = NS::TransferPtr(queue->device()->newBuffer(bytes * Layers,
+					MTL::ResourceStorageModeShared));
+			if (!staged)
+			{
+				reportFailure("newBuffer to upload an array");
+				Texture.reset();
+				return;
+			}
+		}
+		for (u32 i = 0; i < Layers; i++)
+		{
+			IImage* layer = inFormat(images[i], ColorFormat);
+			if (staged)
+				memcpy((u8*)staged->contents() + (size_t)bytes * i, layer->getData(), bytes);
+			else
+				Texture->replaceRegion(region, 0, i, layer->getData(), Pitch, bytes);
+			layer->drop();
+		}
+		if (staged)
+		{
+			MTL::CommandBuffer* commands = Queue->commandBuffer();
+			MTL::BlitCommandEncoder* blit = commands->blitCommandEncoder();
+			for (u32 i = 0; i < Layers; i++)
+				blit->copyFromBuffer(staged.get(), (NS::UInteger)bytes * i, Pitch, bytes,
+						region.size, Texture.get(), i, 0, region.origin);
+			blit->endEncoding();
+			commands->commit();
+		}
+	}
+
 	MTL::Texture* handle() const { return Texture.get(); }
+
+	//! Makes the texture a view of a layer of an array of its format, freeing its own memory
+	bool viewLayer(CMetalTexture* array, u32 layer)
+	{
+		if (!Texture || ViewOf || Texture->textureType() != MTL::TextureType2D || !array->Texture ||
+				array->Texture->textureType() != MTL::TextureType2DArray ||
+				layer >= array->Texture->arrayLength() ||
+				array->Texture->pixelFormat() != Texture->pixelFormat())
+			return false;
+		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
+		MTL::Texture* view = array->Texture->newTextureView(Texture->pixelFormat(),
+				MTL::TextureType2D, NS::Range::Make(0, 1), NS::Range::Make(layer, 1));
+		if (!view)
+			return false;
+		Texture = NS::TransferPtr(view);
+		holdArray(array, layer);
+		return true;
+	}
 
 	//! Whether a sampler may filter it
 	bool filterable() const { return Filterable; }
@@ -305,12 +390,13 @@ public:
 	}
 
 private:
-	bool made() const IRR_OVERRIDE { return Texture.get(); }
+	bool made() const IRR_OVERRIDE { return Texture.get() && Layers == 1; }
 
 	void read(IImage* into) IRR_OVERRIDE
 	{
 		const MTL::Region region = MTL::Region::Make2D(0, 0, Size.Width, Size.Height);
-		if (Texture->storageMode() != MTL::StorageModePrivate)
+		//! A view reads after its writes, which go in queue order
+		if (Texture->storageMode() != MTL::StorageModePrivate && !ViewOf)
 		{
 			Texture->getBytes(into->getData(), Pitch, region, 0);
 			return;
@@ -341,12 +427,8 @@ private:
 	bool make()
 	{
 		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
-		//! Same bit layouts; Metal names packed formats from the lowest bit
-		const MTL::PixelFormat texels = ColorFormat == ECF_A1R5G5B5 ?
-				MTL::PixelFormatBGR5A1Unorm : (ColorFormat == ECF_R5G6B5 ?
-				MTL::PixelFormatB5G6R5Unorm : MTL::PixelFormatBGRA8Unorm);
-		MTL::TextureDescriptor* desc = MTL::TextureDescriptor::texture2DDescriptor(texels,
-				Size.Width, Size.Height, HasMipMaps);
+		MTL::TextureDescriptor* desc = MTL::TextureDescriptor::texture2DDescriptor(
+				texelFormat(ColorFormat), Size.Width, Size.Height, HasMipMaps);
 		desc->setUsage(MTL::TextureUsageShaderRead);
 		desc->setStorageMode(textureStorage(Queue->device()));
 		Texture = newTexture(Queue->device(), desc, Heaps);
@@ -363,8 +445,8 @@ private:
 
 		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
 		//! A frame in flight may still read the texture: the pixels go to a new one, unless it was
-		//! made after the last frame went to the queue
-		if (DrawnAt && *Frames - DrawnAt < METAL_FRAMES_IN_FLIGHT && MadeAt < *Commits)
+		//! made after the last frame went to the queue; a view writes its layer in queue order
+		if (!ViewOf && DrawnAt && *Frames - DrawnAt < METAL_FRAMES_IN_FLIGHT && MadeAt < *Commits)
 		{
 			MTL::TextureDescriptor* desc = MTL::TextureDescriptor::texture2DDescriptor(
 					Texture->pixelFormat(), Size.Width, Size.Height, HasMipMaps);
@@ -382,7 +464,7 @@ private:
 			MadeAt = *Commits;
 		}
 		const MTL::Region region = MTL::Region::Make2D(0, 0, Size.Width, Size.Height);
-		if (Texture->storageMode() != MTL::StorageModePrivate)
+		if (Texture->storageMode() != MTL::StorageModePrivate && !ViewOf)
 			Texture->replaceRegion(region, 0, pixels, Pitch);
 		else
 		{
@@ -424,6 +506,8 @@ private:
 	SMetalHeaps* Heaps = nullptr;
 	//! False for a 32 bit float target on a GPU that can't filter it
 	bool Filterable = true;
+	//! More than one for an array
+	u32 Layers = 1;
 };
 
 
@@ -618,6 +702,8 @@ struct CMetalDriver::SImpl : SDriverFrames
 	//! Textures that found no memory; they try again each frame
 	std::vector<CMetalTexture*> Unmade;
 	SMetalHeaps TextureHeaps;
+	//! Heaps of the textures that may become views of array layers (ETCF_ARRAY_LAYER)
+	SMetalHeaps LayerHeaps;
 	//! Frame whose ring or mesh memory was refused; it asks no more
 	u64 RingRefused = ~0ull, MeshRefused = ~0ull;
 	SMetalMipmaps Mipmaps;
@@ -873,7 +959,7 @@ static std::string lossReport(CMetalDriver::SImpl* impl)
 			(unsigned long long)((impl->Meshes.Moved - impl->MovedAt[then]) >> 10),
 			impl->Meshes.Links, (u32)impl->Meshes.Pools.size(),
 			(u32)(impl->Meshes.pooledBytes() >> 20),
-			(u32)impl->TextureHeaps.size(), longest / 1000,
+			(u32)(impl->TextureHeaps.size() + impl->LayerHeaps.size()), longest / 1000,
 			impl->GpuFailedMicros.load(std::memory_order_relaxed) / 1000,
 			(u32)(impl->Device->currentAllocatedSize() >> 20));
 	return text;
@@ -1239,7 +1325,7 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	//! The packed standard vertex; missing attributes alias as above
 	static const struct { MTL::VertexFormat Format; u32 Offset; } packed[EVA_COUNT] = {
 		{ MTL::VertexFormatFloat3, 0 },
-		{ MTL::VertexFormatChar3Normalized, 12 },
+		{ MTL::VertexFormatChar4Normalized, 12 },
 		{ MTL::VertexFormatUChar4Normalized, 16 },
 		{ MTL::VertexFormatFloat2, 20 },
 		{ MTL::VertexFormatFloat2, 20 },
@@ -1370,9 +1456,10 @@ static void trimRing(CMetalDriver::SImpl* impl)
 //! Frees the texture heaps whose textures are all gone, the frames that read them done
 static void trimHeaps(CMetalDriver::SImpl* impl)
 {
-	SMetalHeaps& heaps = impl->TextureHeaps;
-	heaps.erase(std::remove_if(heaps.begin(), heaps.end(),
-			[](const NS::SharedPtr<MTL::Heap>& heap) { return !heap->usedSize(); }), heaps.end());
+	for (SMetalHeaps* heaps : { &impl->TextureHeaps, &impl->LayerHeaps })
+		heaps->erase(std::remove_if(heaps->begin(), heaps->end(),
+				[](const NS::SharedPtr<MTL::Heap>& heap) { return !heap->usedSize(); }),
+				heaps->end());
 }
 
 
@@ -2070,6 +2157,9 @@ bool CMetalDriver::bindMaterialPipeline(E_VERTEX_TYPE vType)
 		Impl->bindTexture(texture->drawn());
 		Impl->bindSampler(samplerFor(Impl, Material.TextureLayer[0], Material.UseMipMaps));
 	}
+	//! An array a node program left in the slot does not fit these stages
+	else if (Impl->BoundTexture && Impl->BoundTexture->textureType() == MTL::TextureType2DArray)
+		Impl->bindTexture(nullptr);
 	return true;
 }
 
@@ -2247,6 +2337,9 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 		Impl->bindTexture(metal->drawn());
 		Impl->bindSampler(samplerFor(Impl, material2D().TextureLayer[0], material2D().UseMipMaps));
 	}
+	//! As for the fixed 3D stages
+	else if (Impl->BoundTexture && Impl->BoundTexture->textureType() == MTL::TextureType2DArray)
+		Impl->bindTexture(nullptr);
 
 	setScissor(Impl, MTL::ScissorRect{ (NS::UInteger)scissor.UpperLeftCorner.X,
 			(NS::UInteger)scissor.UpperLeftCorner.Y, (NS::UInteger)scissor.getWidth(),
@@ -2547,6 +2640,31 @@ void CMetalDriver::waitForDisplay()
 #endif
 
 
+bool CMetalDriver::makeTextureView(ITexture* texture, ITexture* array, u32 layer)
+{
+	return static_cast<CMetalTexture*>(texture)->viewLayer(static_cast<CMetalTexture*>(array),
+			layer);
+}
+
+
+ITexture* CMetalDriver::createDeviceDependentTexture2DArray(const io::path& name,
+		const core::array<IImage*>& images)
+{
+	//! Metal takes up to 2048 layers
+	if (images.size() > 2048 || !fitsTexture(images[0]->getDimension()))
+		return nullptr;
+	CMetalTexture* texture = new CMetalTexture(name, images, Impl->Queue.get(),
+			textureFormatFor(this, Impl->PackedTextures, images[0]->getColorFormat()),
+			&Impl->FrameCounter, &Impl->TextureHeaps);
+	if (!texture->handle())
+	{
+		texture->drop();
+		return nullptr;
+	}
+	return texture;
+}
+
+
 ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImage* image)
 {
 	return new CMetalTexture(name, image, Impl->Queue.get(),
@@ -2554,7 +2672,7 @@ ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImag
 			getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY), fitsTexture(image->getDimension()),
 			&Impl->FrameCounter, &Impl->Commits,
 			getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) ? &Impl->Mipmaps : nullptr, &Impl->Unmade,
-			&Impl->TextureHeaps);
+			getTextureCreationFlag(ETCF_ARRAY_LAYER) ? &Impl->LayerHeaps : &Impl->TextureHeaps);
 }
 
 
