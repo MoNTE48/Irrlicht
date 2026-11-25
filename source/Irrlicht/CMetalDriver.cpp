@@ -2450,9 +2450,7 @@ public:
 		CMetalDriver::SImpl* impl = Driver->Impl;
 		if ((u32)vType > (u32)EVT_STANDARD_PACKED)
 			return nullptr;
-		//! The material's min takes over any factors, as on OpenGL
-		const u32 blend = Driver->Material.BlendOperation == EBO_MIN ?
-				(u32)EBO_MIN << 16 | (Blend & 0xFFFF) : Blend;
+		const u32 blend = Driver->blendState(BaseMaterial);
 		NS::SharedPtr<MTL::RenderPipelineState>& slot = Program->Pipelines[
 				(u64)impl->TargetFormat << 32 | blend << 8 | (u32)vType << 4 | planes];
 		if (slot || brokenSlot(impl, &slot))

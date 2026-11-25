@@ -44,7 +44,7 @@ void main()
 	if (alphaTest && c.a <= fog.alphaRef)
 		discard;
 
-	if (fog.mode != 0u)
+	if (int(fog.mode) != 0)
 		c.rgb = mix(fog.color.rgb, c.rgb, clamp((fog.end - vFog) * fog.scale, 0.0, 1.0));
 
 	fragColor = c;

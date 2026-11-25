@@ -3175,8 +3175,8 @@ public:
 	bool bind(E_VERTEX_TYPE vType, u32 topology, u32 cull, u32 compare, bool write, bool wire)
 	{
 		CVulkanDriver::SImpl* impl = Driver->Impl;
-		const VkPipeline pipeline = pipelineFor(impl, Program, Key, vType, topology, Blend, false,
-				false, cull, compare, write, wire);
+		const VkPipeline pipeline = pipelineFor(impl, Program, Key, vType, topology,
+				Driver->blendState(BaseMaterial), false, false, cull, compare, write, wire);
 		if (!pipeline)
 			return false;
 		bindPipeline(impl, pipeline);

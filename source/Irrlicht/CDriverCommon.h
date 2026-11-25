@@ -122,6 +122,30 @@ struct SDriverSampler
 	u32 Anisotropy, WrapU, WrapV;
 };
 
+//! Blend state of a draw with the material as the given type, to the screen or a texture
+inline u32 driverBlend(E_MATERIAL_TYPE type, const SMaterial& material, bool screen)
+{
+	//! Min and max ignore the factors, so they blend over a type that does not, as on OpenGL
+	if (!blendFor(type))
+		return material.BlendOperation >= EBO_MIN ? (u32)material.BlendOperation << 16 : 0;
+	//! EBO_NONE adds, as OpenGL's equation starts
+	const u32 operation = material.BlendOperation == EBO_NONE ?
+			EBO_ADD : material.BlendOperation;
+	f32 param = material.MaterialTypeParam;
+	u32 blend = operation << 16 |
+			((type == EMT_ONETEXTURE_BLEND ? IR(param) : DRIVER_BLEND_ALPHA) & 0xFFFF);
+	//! The screen reads as having no alpha, as on OpenGL ES: destination alpha is 1
+	for (u32 shift = 0; screen && shift < 16; shift += 4)
+	{
+		const u32 factor = blend >> shift & 15;
+		if (factor == EBF_DST_ALPHA)
+			blend ^= (u32)(EBF_DST_ALPHA ^ EBF_ONE) << shift;
+		else if (factor == EBF_ONE_MINUS_DST_ALPHA)
+			blend &= ~(15u << shift);
+	}
+	return blend;
+}
+
 
 //! E_COMPARISON_FUNC as MTL::CompareFunction and VkCompareOp number it; ECFN_DISABLED always
 //! passes and is bound without depth writes
@@ -1165,7 +1189,7 @@ public:
 	CDriverShaderRenderer(TDriver* driver, TProgram* program, IShaderConstantSetCallBack* callback,
 			E_MATERIAL_TYPE base, s32 userData)
 		: Driver(driver), Program(program), CallBack(callback), UserData(userData),
-			Blend(blendFor(base)), BaseMaterial(base)
+			BaseMaterial(base)
 	{
 		if (CallBack)
 			CallBack->grab();
@@ -1186,7 +1210,7 @@ public:
 
 	bool isTransparent() const IRR_OVERRIDE
 	{
-		return Blend != 0;
+		return blendFor(BaseMaterial) != 0;
 	}
 
 	s32 getVertexShaderConstantID(const c8* name) IRR_OVERRIDE { return uniformID(name); }
@@ -1278,7 +1302,6 @@ protected:
 	TProgram* Program;
 	IShaderConstantSetCallBack* CallBack;
 	s32 UserData;
-	u32 Blend = 0;
 	E_MATERIAL_TYPE BaseMaterial = EMT_SOLID;
 	//! Texture layer each program constant reads, -1 for values, and whether one moved since last
 	//! gathered
@@ -1963,24 +1986,7 @@ protected:
 	//! Blend state of a 3D draw with the current material, drawn as the given built-in type
 	u32 blendState(E_MATERIAL_TYPE type) const
 	{
-		if (!blendFor(type))
-			return 0;
-		//! EBO_NONE adds, as OpenGL's equation starts
-		const u32 operation = Material.BlendOperation == EBO_NONE ?
-				EBO_ADD : Material.BlendOperation;
-		f32 param = Material.MaterialTypeParam;
-		u32 blend = operation << 16 |
-				((type == EMT_ONETEXTURE_BLEND ? IR(param) : DRIVER_BLEND_ALPHA) & 0xFFFF);
-		//! The screen reads as having no alpha, as on OpenGL ES: destination alpha is 1
-		for (u32 shift = 0; !CurrentRenderTarget && shift < 16; shift += 4)
-		{
-			const u32 factor = blend >> shift & 15;
-			if (factor == EBF_DST_ALPHA)
-				blend ^= (u32)(EBF_DST_ALPHA ^ EBF_ONE) << shift;
-			else if (factor == EBF_ONE_MINUS_DST_ALPHA)
-				blend &= ~(15u << shift);
-		}
-		return blend;
+		return driverBlend(type, Material, !CurrentRenderTarget);
 	}
 
 	//! Depth function of the material; beyond ECFN_NEVER it tests less or equal
