@@ -201,7 +201,6 @@ EGLConfig CEGLManager::chooseConfig(EConfigStyle confStyle)
 	switch (Params.DriverType)
 	{
 	case EDT_OGLES2:
-	case EDT_WEBGL1:
 		eglOpenGLBIT = EGL_OPENGL_ES2_BIT;
 		break;
 	case EDT_ANGLE:
@@ -554,7 +553,6 @@ bool CEGLManager::generateContext()
 	switch (Params.DriverType)
 	{
 	case EDT_OGLES2:
-	case EDT_WEBGL1:
 		OpenGLESVersion = 2;
 		break;
 	case EDT_ANGLE:

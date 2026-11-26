@@ -29,9 +29,6 @@ namespace video
 		/** Supports shaders etc. */
 		EDT_OGLES2,
 
-		//! WebGL1 friendly subset of OpenGL-ES 2.x driver for Emscripten
-		EDT_WEBGL1,
-
 		//! ANGLE device: the OpenGL-ES 2.x path over the platform's native graphics API
 		/** Requires _IRR_COMPILE_WITH_ANGLE_ and linking against ANGLE. */
 		EDT_ANGLE,

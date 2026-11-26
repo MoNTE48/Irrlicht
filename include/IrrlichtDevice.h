@@ -359,12 +359,6 @@ namespace irr
 #else
 					return false;
 #endif
-				case video::EDT_WEBGL1:
-#ifdef _IRR_COMPILE_WITH_WEBGL1_
-					return true;
-#else
-					return false;
-#endif
 				case video::EDT_ANGLE:
 #if defined(_IRR_COMPILE_WITH_ANGLE_) && defined(_IRR_COMPILE_WITH_OGLES2_)
 					return true;

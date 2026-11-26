@@ -43,7 +43,7 @@ public:
 			AssignedTextures[i] = GL_NONE;
 	}
 
-	virtual ~COpenGLCoreRenderTarget()
+	virtual ~COpenGLCoreRenderTarget() IRR_OVERRIDE
 	{
 		if (ColorAttachment > 0 && BufferID != 0)
 			Driver->irrGlDeleteFramebuffers(1, &BufferID);

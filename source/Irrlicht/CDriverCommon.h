@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-//! What the Metal and Vulkan drivers share
+//! What the Metal, Vulkan and OpenGL ES drivers share
 namespace irr::video
 {
 

@@ -85,13 +85,7 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CNullDriver.cpp
 	source/Irrlicht/COBJMeshFileLoader.cpp
 	source/Irrlicht/COctreeTriangleSelector.cpp
-	source/Irrlicht/COGLES2Driver.cpp
-	source/Irrlicht/COGLES2ExtensionHandler.cpp
-	source/Irrlicht/COGLES2FixedPipelineRenderer.cpp
-	source/Irrlicht/COGLES2MaterialRenderer.cpp
-	source/Irrlicht/COGLES2NormalMapRenderer.cpp
-	source/Irrlicht/COGLES2ParallaxMapRenderer.cpp
-	source/Irrlicht/COGLES2Renderer2D.cpp
+	source/Irrlicht/COGLES3Driver.cpp
 	source/Irrlicht/COpenGLCacheHandler.cpp
 	source/Irrlicht/COpenGLDriver.cpp
 	source/Irrlicht/COpenGLExtensionHandler.cpp
@@ -111,7 +105,6 @@ set(IRRLICHT_SOURCES
 	source/Irrlicht/CTriangleBBSelector.cpp
 	source/Irrlicht/CTriangleSelector.cpp
 	source/Irrlicht/CVolumeLightSceneNode.cpp
-	source/Irrlicht/CWebGL1Driver.cpp
 	source/Irrlicht/CWGLManager.cpp
 	source/Irrlicht/CWriteFile.cpp
 	source/Irrlicht/CXMeshFileLoader.cpp

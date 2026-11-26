@@ -65,7 +65,7 @@ int main()
 {
 	// create device and exit if creation failed
 
-	device = createDevice(video::EDT_WEBGL1, core::dimension2d<u32>(640, 480), 16, false, false);
+	device = createDevice(video::EDT_OGLES2, core::dimension2d<u32>(640, 480), 16, false, false);
 
 	if (device == 0)
 		return 1; // could not create selected driver.

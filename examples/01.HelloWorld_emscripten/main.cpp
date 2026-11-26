@@ -113,15 +113,9 @@ int main()
 	Create device flags for emscripten are still experimental
 	and might not all work.
 
-	- deviceType: You can to use EDT_OGLES2 or EDT_WEBGL1 on emscripten.
-	   EDT_WEBGL1 is better optimized but does not yet support all options.
-	   EDT_OGLES2 needs -s FULL_ES2=1 as linker flag in the Makefile.
+	- deviceType: EDT_OGLES2 needs -s FULL_ES2=1 as linker flag in the Makefile.
 	*/
-#ifndef __EMSCRIPTEN__
 	parameters.DriverType = EDT_OGLES2;
-#else //__EMSCRIPTEN__
-	parameters.DriverType = EDT_WEBGL1;
-#endif //__EMSCRIPTEN__
 
 	parameters.LoggingLevel = ELL_DEBUG;
 	parameters.WindowSize = screenSize;

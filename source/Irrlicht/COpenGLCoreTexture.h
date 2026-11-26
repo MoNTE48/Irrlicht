@@ -63,6 +63,16 @@ public:
 
 		getImageValues(images[0]);
 
+#ifdef IRR_COMPILE_GLES2_COMMON
+		// BGRA of the extensions is for 2D uploads only
+		if (Type == ETT_2D_ARRAY && ColorFormat == ECF_A8R8G8B8 && !Converter)
+		{
+			InternalFormat = GL_RGBA;
+			PixelFormat = GL_RGBA;
+			Converter = CColorConverter::convert_A8R8G8B8toA8B8G8R8;
+		}
+#endif
+
 		const core::array<IImage*>* tmpImages = &images;
 
 		if (KeepImage || OriginalSize != Size || OriginalColorFormat != ColorFormat)
@@ -124,10 +134,31 @@ public:
 		}
 #endif
 
+#ifdef IRR_COMPILE_GLES2_COMMON
+		//! Earlier calls' errors go out first, so the check below reads only this texture's
+		Driver->logGLErrors();
+
+		// Storage of all layers, which the uploads below fill one by one; immutable where 2D
+		// textures can view a layer
+		if (Type == ETT_2D_ARRAY)
+		{
+			ViewFormat = Driver->hasTextureViews() && !HasMipMaps ? sizedFormat() : 0;
+			if (ViewFormat)
+				Driver->irrGlTexStorage3D(TextureType, 1, ViewFormat, Size.Width, Size.Height,
+					(*tmpImages).size());
+			else
+				Driver->irrGlTexImage3D(TextureType, 0, InternalFormat, Size.Width, Size.Height,
+					(*tmpImages).size(), 0, PixelFormat, PixelType, 0);
+		}
+#endif
+
 		for (u32 i = 0; i < (*tmpImages).size(); ++i)
 			uploadTexture(true, i, 0, (*tmpImages)[i]->getData());
 
-		if (HasMipMaps && !LegacyAutoGenerateMipMaps)
+		// The levels of an array are made at once for all its layers
+		if (HasMipMaps && !LegacyAutoGenerateMipMaps && Type == ETT_2D_ARRAY)
+			regenerateMipMapLevels();
+		else if (HasMipMaps && !LegacyAutoGenerateMipMaps)
 		{
 			// Create mipmaps (either from image mipmaps or generate them)
 			for (u32 i = 0; i < (*tmpImages).size(); ++i)
@@ -136,6 +167,10 @@ public:
 				regenerateMipMapLevels(mipmapsData, i);
 			}
 		}
+#ifdef IRR_COMPILE_GLES2_COMMON
+		Driver->checkAllocated("a texture", (u64)Pitch * Size.Height * (*tmpImages).size() *
+			(HasMipMaps ? 4 : 3) / 3);
+#endif
 
 		if (!KeepImage)
 		{
@@ -198,6 +233,9 @@ public:
 		StatesCache.WrapV = ETC_CLAMP_TO_EDGE;
 		StatesCache.WrapW = ETC_CLAMP_TO_EDGE;
 
+#ifdef IRR_COMPILE_GLES2_COMMON
+		Driver->logGLErrors();
+#endif
 		switch (Type)
 		{
 		case ETT_2D:
@@ -214,17 +252,21 @@ public:
 		default:
 			break;
 		}
+#ifdef IRR_COMPILE_GLES2_COMMON
+		Driver->checkAllocated("a texture", (u64)Pitch * Size.Height *
+			(Type == ETT_CUBEMAP ? 6 : 1));
+#endif
 
 		Driver->getCacheHandler()->getTextureCache().set(0, prevTexture);
 		if ( Driver->testGLError(__LINE__) )
 		{
 			char msg[256];
-			snprintf_irr(msg, 256, "COpenGLCoreTexture: InternalFormat:0x%04x PixelFormat:0x%04x", (int)InternalFormat, (int)PixelFormat);
+			snprintf_irr(msg, 256, "COpenGLCoreTexture: InternalFormat:0x%04x PixelFormat:0x%04x", (unsigned)InternalFormat, (unsigned)PixelFormat);
 			os::Printer::log(msg, ELL_ERROR);
 		}
 	}
 
-	virtual ~COpenGLCoreTexture()
+	virtual ~COpenGLCoreTexture() IRR_OVERRIDE
 	{
 		if (TextureName)
 			glDeleteTextures(1, &TextureName);
@@ -244,13 +286,13 @@ public:
 		if (IImage::isCompressedFormat(ColorFormat))
 			return 0;
 
-		// A cube map has 6 layers, any other texture one
-		if (layer >= (Type == ETT_CUBEMAP ? 6u : 1u))
+		// A cube map has 6 layers, any other texture one; arrays are not read back
+		if (layer >= (Type == ETT_CUBEMAP ? 6u : 1u) || Type == ETT_2D_ARRAY)
 			return 0;
 
 		LockReadOnly |= (mode == ETLM_READ_ONLY);
 		LockLayer = layer;
-		MipLevelStored = mipmapLevel;
+		MipLevelStored = (u8)mipmapLevel;
 
 		if (KeepImage)
 		{
@@ -453,6 +495,36 @@ public:
 		return TextureType;
 	}
 
+#ifdef IRR_COMPILE_GLES2_COMMON
+	//! Its own storage gives way to a view of the array's layer
+	bool viewLayer(COpenGLCoreTexture* array, u32 layer)
+	{
+		if (!array->ViewFormat || TextureType != GL_TEXTURE_2D)
+			return false;
+		while (glGetError() != GL_NO_ERROR)
+			;
+		GLuint view = 0;
+		glGenTextures(1, &view);
+		Driver->irrGlTextureView(view, GL_TEXTURE_2D, array->TextureName, array->ViewFormat, layer);
+		if (!view || glGetError() != GL_NO_ERROR)
+		{
+			if (view)
+				glDeleteTextures(1, &view);
+			return false;
+		}
+		Driver->getCacheHandler()->getTextureCache().remove(this);
+		glDeleteTextures(1, &TextureName);
+		TextureName = view;
+		StatesCache = SStatesCache();
+		const COpenGLCoreTexture* prevTexture = Driver->getCacheHandler()->getTextureCache().get(0);
+		Driver->getCacheHandler()->getTextureCache().set(0, this);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		Driver->getCacheHandler()->getTextureCache().set(0, prevTexture);
+		return true;
+	}
+#endif
+
 	GLuint getOpenGLTextureName() const
 	{
 		return TextureName;
@@ -499,6 +571,7 @@ protected:
 			// Note: Using ECF_A8R8G8B8 even when ETCF_ALWAYS_32_BIT is not set as 24 bit textures fail with too many cards
 			if (Driver->getTextureCreationFlag(ETCF_ALWAYS_16_BIT) || Driver->getTextureCreationFlag(ETCF_OPTIMIZED_FOR_SPEED))
 				destFormat = ECF_A1R5G5B5;
+			break;
 		default:
 			break;
 		}
@@ -608,6 +681,13 @@ protected:
 					glTexSubImage2D(tmpTextureType, level, 0, 0, width, height, PixelFormat, PixelType, tmpData);
 				Driver->testGLError(__LINE__);
 				break;
+#ifdef IRR_COMPILE_GLES2_COMMON
+			case GL_TEXTURE_2D_ARRAY:
+				Driver->irrGlTexSubImage3D(TextureType, level, 0, 0, layer, width, height, 1,
+					PixelFormat, PixelType, tmpData);
+				Driver->testGLError(__LINE__);
+				break;
+#endif
 			default:
 				break;
 			}
@@ -642,6 +722,10 @@ protected:
 			return GL_TEXTURE_2D;
 		case ETT_CUBEMAP:
 			return GL_TEXTURE_CUBE_MAP;
+#ifdef GL_TEXTURE_2D_ARRAY
+		case ETT_2D_ARRAY:
+			return GL_TEXTURE_2D_ARRAY;
+#endif
 		}
 
 		os::Printer::log("COpenGLCoreTexture::TextureTypeIrrToGL unknown texture type", ELL_WARNING);
@@ -652,6 +736,23 @@ protected:
 
 	GLenum TextureType;
 	GLuint TextureName;
+	//! The sized format of an array's immutable storage, 0 for mutable storage
+	GLenum ViewFormat = 0;
+
+	GLenum sizedFormat() const
+	{
+		if (PixelType == GL_UNSIGNED_BYTE && InternalFormat == GL_RGBA)
+			return GL_RGBA8;
+		if (PixelType == GL_UNSIGNED_BYTE && InternalFormat == GL_RGB)
+			return GL_RGB8;
+		switch (InternalFormat)
+		{
+		case GL_RGBA8: case GL_RGB8: case GL_RGB565: case GL_RGB5_A1: case GL_RGBA4: case GL_R8:
+			return InternalFormat;
+		default:
+			return 0;
+		}
+	}
 	GLint InternalFormat;
 	GLenum PixelFormat;
 	GLenum PixelType;

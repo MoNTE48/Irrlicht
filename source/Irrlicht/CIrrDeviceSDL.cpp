@@ -57,7 +57,7 @@ namespace irr::video
 #endif
 
 #if defined(_IRR_COMPILE_WITH_OGLES2_)
-	IVideoDriver* createOGLES2Driver(const SIrrlichtCreationParameters& params,
+	IVideoDriver* createOGLES3Driver(const SIrrlichtCreationParameters& params,
 			io::IFileSystem* io, CIrrDeviceSDL* device, IContextManager* contextManager);
 #endif
 
@@ -324,6 +324,9 @@ bool SDLCALL CIrrDeviceSDL::onAppEvent(void* user, SDL_Event* event)
 	}
 	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND && device->Background)
 		device->Background = false;
+	//! Seen here as SDL sends it, before run() closes the device on it
+	else if (event->type == SDL_EVENT_RENDER_DEVICE_RESET && device->VideoDriver)
+		device->VideoDriver->OnDeviceReset();
 	return true;
 }
 
@@ -744,29 +747,6 @@ bool CIrrDeviceSDL::createWindowWithContext()
 		}
 	}
 
-	if (!Context && CreationParams.DriverType == video::EDT_OGLES2)
-	{
-		if (Window)
-		{
-			SDL_DestroyWindow(Window);
-			Window = NULL;
-		}
-
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-
-		Window = SDL_CreateWindow("",
-								(int)roundf((float)Width / NativeScaleX),
-								(int)roundf((float)Height / NativeScaleY), SDL_Flags);
-
-		if (!Window)
-			os::Printer::log("SDL_CreateWindow failed", SDL_GetError(), ELL_ERROR);
-
-		if (Window)
-		{
-			Context = SDL_GL_CreateContext(Window);
-		}
-	}
-
 	if (usesOpenGLContext(CreationParams.DriverType))
 	{
 		if (!Context)
@@ -917,7 +897,7 @@ void CIrrDeviceSDL::createDriver()
 
 	case video::EDT_OGLES2:
 #ifdef _IRR_COMPILE_WITH_OGLES2_
-		VideoDriver = video::createOGLES2Driver(CreationParams, FileSystem, this, 0);
+		VideoDriver = video::createOGLES3Driver(CreationParams, FileSystem, this, 0);
 #else
 		os::Printer::log("No OpenGL ES2 support compiled in.", ELL_ERROR);
 #endif
@@ -926,7 +906,7 @@ void CIrrDeviceSDL::createDriver()
 	case video::EDT_ANGLE:
 #if defined(_IRR_COMPILE_WITH_ANGLE_) && defined(_IRR_COMPILE_WITH_OGLES2_)
 		// ANGLE hands out a plain GLES2 context, so the ES2 driver is reused as is.
-		VideoDriver = video::createOGLES2Driver(CreationParams, FileSystem, this, ContextManager);
+		VideoDriver = video::createOGLES3Driver(CreationParams, FileSystem, this, ContextManager);
 #else
 		os::Printer::log("No ANGLE support compiled in.", ELL_ERROR);
 #endif

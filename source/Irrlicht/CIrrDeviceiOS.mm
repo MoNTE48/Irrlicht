@@ -10,7 +10,6 @@
 
 #include "IFileSystem.h"
 #include "CTimer.h"
-#include "CEAGLManager.h"
 
 #import <UIKit/UIKit.h>
 #import <CoreMotion/CoreMotion.h>
@@ -289,28 +288,8 @@ namespace irr
 
 @end
 
-/* CIrrViewEAGLiOS */
-
-@interface CIrrViewEAGLiOS : CIrrViewiOS
-
-@end
-
-@implementation CIrrViewEAGLiOS
-
-+ (Class)layerClass
-{
-	return [CAEAGLLayer class];
-}
-
-@end
-
 namespace irr
 {
-	namespace video
-	{
-		IVideoDriver* createOGLES2Driver(const SIrrlichtCreationParameters& params, io::IFileSystem* io, IContextManager* contextManager);
-	}
-
 	struct SIrrDeviceiOSDataStorage
 	{
 		SIrrDeviceiOSDataStorage() : Window(0), ViewController(0), View(0), MotionManager(0), ReferenceAttitude(0)
@@ -752,44 +731,10 @@ namespace irr
 	{
 		SIrrDeviceiOSDataStorage* dataStorage = static_cast<SIrrDeviceiOSDataStorage*>(DataStorage);
 
-		video::SExposedVideoData data;
-		data.OpenGLiOS.Window = (__bridge void*)dataStorage->Window;
-		data.OpenGLiOS.ViewController = (__bridge void*)dataStorage->ViewController;
-
 		UIView* externalView = (__bridge UIView*)CreationParams.WindowId;
-
-		CGRect resolution = (externalView == nil) ? [[UIScreen mainScreen] bounds] : externalView.bounds;
 
 		switch (CreationParams.DriverType)
 		{
-			case video::EDT_OGLES2:
-#ifdef _IRR_COMPILE_WITH_OGLES2_
-				{
-					CIrrViewEAGLiOS* view = [[CIrrViewEAGLiOS alloc] initWithFrame:resolution forDevice:this];
-					view.contentScaleFactor = dataStorage->Window.screen.nativeScale;
-					view.Scale = view.contentScaleFactor;
-					CreationParams.WindowSize =
-						{
-							(u32) (view.frame.size.width * view.contentScaleFactor),
-							(u32) (view.frame.size.height * view.contentScaleFactor)
-						};
-
-					dataStorage->View = view;
-					data.OpenGLiOS.View = (__bridge void*)view;
-
-					ContextManager = new video::CEAGLManager();
-					ContextManager->initialize(CreationParams, data);
-
-					VideoDriver = video::createOGLES2Driver(CreationParams, FileSystem, ContextManager);
-
-					if (!VideoDriver)
-						os::Printer::log("Could not create OpenGL ES 2.x driver.", ELL_ERROR);
-				}
-#else
-				os::Printer::log("No OpenGL ES 2.x support compiled in.", ELL_ERROR);
-#endif
-				break;
-
 			case video::EDT_OPENGL:
 				os::Printer::log("This driver is not available in iOS. Try OpenGL ES.", ELL_ERROR);
 				break;

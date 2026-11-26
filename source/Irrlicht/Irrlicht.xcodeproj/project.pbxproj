@@ -143,13 +143,7 @@
 		5E5733C41C18E212003F664E /* CFPSCounter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9AA1B7F6B6800F212E8 /* CFPSCounter.cpp */; };
 		5E5733C51C18E212003F664E /* CImage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9AC1B7F6B6800F212E8 /* CImage.cpp */; };
 		5E5733C61C18E212003F664E /* CNullDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E34C9AE1B7F6B6800F212E8 /* CNullDriver.cpp */; };
-		5E5734081C18E2E2003F664E /* COGLES2Driver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733F91C18E2E2003F664E /* COGLES2Driver.cpp */; };
-		5E57340A1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FB1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp */; };
-		5E57340C1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FD1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp */; };
-		5E57340E1C18E2E2003F664E /* COGLES2MaterialRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FF1C18E2E2003F664E /* COGLES2MaterialRenderer.cpp */; };
-		5E5734101C18E2E2003F664E /* COGLES2NormalMapRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734011C18E2E2003F664E /* COGLES2NormalMapRenderer.cpp */; };
-		5E5734121C18E2E2003F664E /* COGLES2ParallaxMapRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734031C18E2E2003F664E /* COGLES2ParallaxMapRenderer.cpp */; };
-		5E5734141C18E2E2003F664E /* COGLES2Renderer2D.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734051C18E2E2003F664E /* COGLES2Renderer2D.cpp */; };
+		5E5734081C18E2E2003F664E /* COGLES3Driver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733F91C18E2E2003F664E /* COGLES3Driver.cpp */; };
 		6A1BF596306ABFA500D17930 /* COpenGLCacheHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF595306ABFA500D17930 /* COpenGLCacheHandler.cpp */; };
 		6A1BF598306ABFA500D17930 /* COpenGLDriver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF597306ABFA500D17930 /* COpenGLDriver.cpp */; };
 		6A1BF59A306ABFA500D17930 /* COpenGLExtensionHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6A1BF599306ABFA500D17930 /* COpenGLExtensionHandler.cpp */; };
@@ -167,13 +161,7 @@
 		8495BD2E28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */; };
 		8495BD2F28C0E591009FCF4D /* CIrrDeviceSDL.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8495BD2C28C0E591009FCF4D /* CIrrDeviceSDL.cpp */; };
 		C1D05DA7E10500000000A002 /* CIrrDeviceSDLiOS.mm in Sources */ = {isa = PBXBuildFile; fileRef = C1D05DA7E10500000000A001 /* CIrrDeviceSDLiOS.mm */; };
-		AA000C0FFEE0000000000000 /* COGLES2Driver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733F91C18E2E2003F664E /* COGLES2Driver.cpp */; };
-		AA000C0FFEE0000000000001 /* COGLES2ExtensionHandler.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FB1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp */; };
-		AA000C0FFEE0000000000002 /* COGLES2FixedPipelineRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FD1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp */; };
-		AA000C0FFEE0000000000003 /* COGLES2MaterialRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733FF1C18E2E2003F664E /* COGLES2MaterialRenderer.cpp */; };
-		AA000C0FFEE0000000000004 /* COGLES2NormalMapRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734011C18E2E2003F664E /* COGLES2NormalMapRenderer.cpp */; };
-		AA000C0FFEE0000000000005 /* COGLES2ParallaxMapRenderer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734031C18E2E2003F664E /* COGLES2ParallaxMapRenderer.cpp */; };
-		AA000C0FFEE0000000000006 /* COGLES2Renderer2D.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5734051C18E2E2003F664E /* COGLES2Renderer2D.cpp */; };
+		AA000C0FFEE0000000000000 /* COGLES3Driver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5E5733F91C18E2E2003F664E /* COGLES3Driver.cpp */; };
 		AF0E61000000000000000100 /* CEGLManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AF0E61000000000000000001 /* CEGLManager.cpp */; };
 		B00105000000000000000001 /* CEGLManager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = AF0E61000000000000000001 /* CEGLManager.cpp */; };
 		B6D75078F857E02F99C358AD /* CMetalDisplayLink.mm in Sources */ = {isa = PBXBuildFile; fileRef = A639DE1FEFED9F09048E34CE /* CMetalDisplayLink.mm */; };
@@ -516,21 +504,8 @@
 		5E34C9B01B7F6B6800F212E8 /* IImagePresenter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = IImagePresenter.h; sourceTree = "<group>"; };
 		5E34C9F31B7F6E3400F212E8 /* libIrrlicht.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libIrrlicht.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		5E5733E51C18E212003F664E /* libIrrlicht.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libIrrlicht.a; sourceTree = BUILT_PRODUCTS_DIR; };
-		5E5733F81C18E2E2003F664E /* COGLES2Common.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2Common.h; sourceTree = "<group>"; };
-		5E5733F91C18E2E2003F664E /* COGLES2Driver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2Driver.cpp; sourceTree = "<group>"; };
-		5E5733FA1C18E2E2003F664E /* COGLES2Driver.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2Driver.h; sourceTree = "<group>"; };
-		5E5733FB1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2ExtensionHandler.cpp; sourceTree = "<group>"; };
-		5E5733FC1C18E2E2003F664E /* COGLES2ExtensionHandler.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2ExtensionHandler.h; sourceTree = "<group>"; };
-		5E5733FD1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2FixedPipelineRenderer.cpp; sourceTree = "<group>"; };
-		5E5733FE1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2FixedPipelineRenderer.h; sourceTree = "<group>"; };
-		5E5733FF1C18E2E2003F664E /* COGLES2MaterialRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2MaterialRenderer.cpp; sourceTree = "<group>"; };
-		5E5734001C18E2E2003F664E /* COGLES2MaterialRenderer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2MaterialRenderer.h; sourceTree = "<group>"; };
-		5E5734011C18E2E2003F664E /* COGLES2NormalMapRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2NormalMapRenderer.cpp; sourceTree = "<group>"; };
-		5E5734021C18E2E2003F664E /* COGLES2NormalMapRenderer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2NormalMapRenderer.h; sourceTree = "<group>"; };
-		5E5734031C18E2E2003F664E /* COGLES2ParallaxMapRenderer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2ParallaxMapRenderer.cpp; sourceTree = "<group>"; };
-		5E5734041C18E2E2003F664E /* COGLES2ParallaxMapRenderer.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2ParallaxMapRenderer.h; sourceTree = "<group>"; };
-		5E5734051C18E2E2003F664E /* COGLES2Renderer2D.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES2Renderer2D.cpp; sourceTree = "<group>"; };
-		5E5734061C18E2E2003F664E /* COGLES2Renderer2D.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES2Renderer2D.h; sourceTree = "<group>"; };
+		5E5733F91C18E2E2003F664E /* COGLES3Driver.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = COGLES3Driver.cpp; sourceTree = "<group>"; };
+		5E5733FA1C18E2E2003F664E /* COGLES3Driver.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = COGLES3Driver.h; sourceTree = "<group>"; };
 		5E79088A1C10EC6C00DFE7FE /* IRenderTarget.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = IRenderTarget.h; path = ../../include/IRenderTarget.h; sourceTree = "<group>"; };
 		5E79088D1C10EE6700DFE7FE /* COpenGLCoreCacheHandler.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COpenGLCoreCacheHandler.h; sourceTree = "<group>"; };
 		5E79088E1C10EE6700DFE7FE /* COpenGLCoreFeature.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = COpenGLCoreFeature.h; sourceTree = "<group>"; };
@@ -1130,22 +1105,9 @@
 		5E5733EB1C18E29B003F664E /* OpenGL ES2.x */ = {
 			isa = PBXGroup;
 			children = (
-				5E5733F81C18E2E2003F664E /* COGLES2Common.h */,
-				5E5733F91C18E2E2003F664E /* COGLES2Driver.cpp */,
+				5E5733F91C18E2E2003F664E /* COGLES3Driver.cpp */,
 				AF0E61000000000000000001 /* CEGLManager.cpp */,
-				5E5733FA1C18E2E2003F664E /* COGLES2Driver.h */,
-				5E5733FB1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp */,
-				5E5733FC1C18E2E2003F664E /* COGLES2ExtensionHandler.h */,
-				5E5733FD1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp */,
-				5E5733FE1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.h */,
-				5E5733FF1C18E2E2003F664E /* COGLES2MaterialRenderer.cpp */,
-				5E5734001C18E2E2003F664E /* COGLES2MaterialRenderer.h */,
-				5E5734011C18E2E2003F664E /* COGLES2NormalMapRenderer.cpp */,
-				5E5734021C18E2E2003F664E /* COGLES2NormalMapRenderer.h */,
-				5E5734031C18E2E2003F664E /* COGLES2ParallaxMapRenderer.cpp */,
-				5E5734041C18E2E2003F664E /* COGLES2ParallaxMapRenderer.h */,
-				5E5734051C18E2E2003F664E /* COGLES2Renderer2D.cpp */,
-				5E5734061C18E2E2003F664E /* COGLES2Renderer2D.h */,
+				5E5733FA1C18E2E2003F664E /* COGLES3Driver.h */,
 			);
 			name = "OpenGL ES2.x";
 			sourceTree = "<group>";
@@ -1267,7 +1229,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AF0E61000000000000000100 /* CEGLManager.cpp in Sources */,
-				AA000C0FFEE0000000000000 /* COGLES2Driver.cpp in Sources */,
+				AA000C0FFEE0000000000000 /* COGLES3Driver.cpp in Sources */,
 				6A1BF5A4306ABFA500D17930 /* CMetalDriver.cpp in Sources */,
 				B6D75078F857E02F99C358AD /* CMetalDisplayLink.mm in Sources */,
 				6A1BF596306ABFA500D17930 /* COpenGLCacheHandler.cpp in Sources */,
@@ -1278,12 +1240,6 @@
 				6A1BF5A0306ABFA500D17930 /* COpenGLSLMaterialRenderer.cpp in Sources */,
 				6A1BF5A2306ABFA500D17930 /* COpenGLShaderMaterialRenderer.cpp in Sources */,
 				6A1BF5A7306ABFA500D17930 /* CVulkanDriver.cpp in Sources */,
-				AA000C0FFEE0000000000001 /* COGLES2ExtensionHandler.cpp in Sources */,
-				AA000C0FFEE0000000000002 /* COGLES2FixedPipelineRenderer.cpp in Sources */,
-				AA000C0FFEE0000000000003 /* COGLES2MaterialRenderer.cpp in Sources */,
-				AA000C0FFEE0000000000004 /* COGLES2NormalMapRenderer.cpp in Sources */,
-				AA000C0FFEE0000000000005 /* COGLES2ParallaxMapRenderer.cpp in Sources */,
-				AA000C0FFEE0000000000006 /* COGLES2Renderer2D.cpp in Sources */,
 				5E34C9F91B7F6EBF00F212E8 /* CDefaultGUIElementFactory.cpp in Sources */,
 				84295DEA2D69443D00B6C388 /* mz_crypt.c in Sources */,
 				5E34C9FB1B7F6EBF00F212E8 /* CGUIButton.cpp in Sources */,
@@ -1364,7 +1320,6 @@
 			files = (
 				6A1BF5A5306ABFA500D17930 /* CMetalDriver.cpp in Sources */,
 				B00105000000000000000001 /* CEGLManager.cpp in Sources */,
-				5E57340E1C18E2E2003F664E /* COGLES2MaterialRenderer.cpp in Sources */,
 				5E5732B31C18E212003F664E /* CDefaultGUIElementFactory.cpp in Sources */,
 				5E5732B41C18E212003F664E /* CGUIButton.cpp in Sources */,
 				5E5732B51C18E212003F664E /* CGUICheckBox.cpp in Sources */,
@@ -1394,8 +1349,7 @@
 				5E5732DC1C18E212003F664E /* CXMLReader.cpp in Sources */,
 				5E5732DE1C18E212003F664E /* CZipReader.cpp in Sources */,
 				5E5732E11C18E212003F664E /* CIrrDeviceStub.cpp in Sources */,
-				5E5734081C18E2E2003F664E /* COGLES2Driver.cpp in Sources */,
-				5E57340C1C18E2E2003F664E /* COGLES2FixedPipelineRenderer.cpp in Sources */,
+				5E5734081C18E2E2003F664E /* COGLES3Driver.cpp in Sources */,
 				5E57333B1C18E212003F664E /* CLogger.cpp in Sources */,
 				5E57333C1C18E212003F664E /* COSOperator.cpp in Sources */,
 				5E57333D1C18E212003F664E /* CProfiler.cpp in Sources */,
@@ -1415,11 +1369,9 @@
 				5E57336B1C18E212003F664E /* CXMeshFileLoader.cpp in Sources */,
 				84295DEC2D69443D00B6C388 /* mz_crypt.c in Sources */,
 				5E5733791C18E212003F664E /* CAnimatedMeshSceneNode.cpp in Sources */,
-				5E5734141C18E2E2003F664E /* COGLES2Renderer2D.cpp in Sources */,
 				5E57337A1C18E212003F664E /* CBillboardSceneNode.cpp in Sources */,
 				5E57337B1C18E212003F664E /* CBoneSceneNode.cpp in Sources */,
 				5E57337C1C18E212003F664E /* CCameraSceneNode.cpp in Sources */,
-				5E5734101C18E2E2003F664E /* COGLES2NormalMapRenderer.cpp in Sources */,
 				5E57337E1C18E212003F664E /* CDummyTransformationSceneNode.cpp in Sources */,
 				5E57337F1C18E212003F664E /* CEmptySceneNode.cpp in Sources */,
 				5E5733801C18E212003F664E /* CLightSceneNode.cpp in Sources */,
@@ -1427,13 +1379,11 @@
 				5E5733851C18E212003F664E /* CSkyBoxSceneNode.cpp in Sources */,
 				5E5733891C18E212003F664E /* CTextSceneNode.cpp in Sources */,
 				5E57338A1C18E212003F664E /* CVolumeLightSceneNode.cpp in Sources */,
-				5E57340A1C18E2E2003F664E /* COGLES2ExtensionHandler.cpp in Sources */,
 				5E5733931C18E212003F664E /* CDefaultSceneNodeFactory.cpp in Sources */,
 				5E5733941C18E212003F664E /* CGeometryCreator.cpp in Sources */,
 				5E5733951C18E212003F664E /* CMeshCache.cpp in Sources */,
 				5E5733961C18E212003F664E /* CMeshManipulator.cpp in Sources */,
 				5E5733971C18E212003F664E /* CSceneManager.cpp in Sources */,
-				5E5734121C18E2E2003F664E /* COGLES2ParallaxMapRenderer.cpp in Sources */,
 				5E5733B31C18E212003F664E /* CImageLoaderJPG.cpp in Sources */,
 				5E5733B51C18E212003F664E /* CImageLoaderPNG.cpp in Sources */,
 				5E5733BA1C18E212003F664E /* CImageLoaderTGA.cpp in Sources */,

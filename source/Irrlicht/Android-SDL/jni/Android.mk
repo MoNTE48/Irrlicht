@@ -78,13 +78,7 @@ LOCAL_SRC_FILES := \
 					CNullDriver.cpp \
 					COBJMeshFileLoader.cpp \
 					COctreeTriangleSelector.cpp \
-					COGLES2Driver.cpp \
-					COGLES2ExtensionHandler.cpp \
-					COGLES2MaterialRenderer.cpp \
-					COGLES2FixedPipelineRenderer.cpp \
-					COGLES2NormalMapRenderer.cpp \
-					COGLES2ParallaxMapRenderer.cpp \
-					COGLES2Renderer2D.cpp \
+					COGLES3Driver.cpp \
 					COpenGLCacheHandler.cpp \
 					COpenGLDriver.cpp \
 					COpenGLExtensionHandler.cpp \

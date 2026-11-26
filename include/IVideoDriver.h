@@ -1337,6 +1337,10 @@ namespace video
 		//! Only used by the engine internally.
 		virtual void OnBackground() {}
 
+		//! Event handler for the system making the GPU context anew, the old one lost.
+		//! Only used by the engine internally.
+		virtual void OnDeviceReset() {}
+
 		//! Paces frames with the display at fps frames a second, 0 stops.
 		//! Only used by the engine internally.
 		/** \return True while the display paces frames. */

@@ -39,10 +39,6 @@
 #endif
 #endif
 
-#if defined(_IRR_COMPILE_WITH_OGLES2_)
-#include "CEGLManager.h"
-#endif
-
 #if defined(_IRR_COMPILE_WITH_OPENGL_)
 #include "CWGLManager.h"
 #endif
@@ -53,10 +49,6 @@ namespace irr
 	{
 #ifdef _IRR_COMPILE_WITH_OPENGL_
 		IVideoDriver* createOpenGLDriver(const irr::SIrrlichtCreationParameters& params, io::IFileSystem* io, IContextManager* contextManager);
-#endif
-
-#ifdef _IRR_COMPILE_WITH_OGLES2_
-        IVideoDriver* createOGLES2Driver(const irr::SIrrlichtCreationParameters& params, io::IFileSystem* io, IContextManager* contextManager);
 #endif
 	}
 } // end namespace irr
@@ -1012,24 +1004,6 @@ void CIrrDeviceWin32::createDriver()
 #else
 		os::Printer::log("OpenGL driver was not compiled in.", ELL_ERROR);
 #endif
-		break;
-	case video::EDT_OGLES2:
-#ifdef _IRR_COMPILE_WITH_OGLES2_
-		switchToFullScreen();
-
-		ContextManager = new video::CEGLManager();
-		ContextManager->initialize(CreationParams, video::SExposedVideoData(HWnd));
-
-		VideoDriver = video::createOGLES2Driver(CreationParams, FileSystem, ContextManager);
-
-		if (!VideoDriver)
-			os::Printer::log("Could not create OpenGL-ES2 driver.", ELL_ERROR);
-#else
-		os::Printer::log("OpenGL-ES2 driver was not compiled in.", ELL_ERROR);
-#endif
-		break;
-	case EDT_WEBGL1:
-		os::Printer::log("WebGL1 driver not supported on Win32 device.", ELL_ERROR);
 		break;
 	case video::EDT_NULL:
 		VideoDriver = video::createNullDriver(FileSystem, CreationParams.WindowSize);
