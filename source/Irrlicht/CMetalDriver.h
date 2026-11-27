@@ -36,7 +36,7 @@ public:
 
 	bool beginScene(u16 clearFlag, SColor clearColor = SColor(255,0,0,0), f32 clearDepth = 1.f,
 			u8 clearStencil = 0, const SExposedVideoData& videoData = SExposedVideoData(),
-			core::rect<s32>* sourceRect = 0) IRR_OVERRIDE;
+			core::rect<s32>* sourceRect = nullptr) IRR_OVERRIDE;
 	bool endScene() IRR_OVERRIDE;
 
 	bool checkDriverReset() IRR_OVERRIDE;

@@ -92,35 +92,35 @@ struct SVulkanFunctions
 };
 
 
-static const u32 VULKAN_FRAMES_IN_FLIGHT = 3;
+static constexpr u32 VULKAN_FRAMES_IN_FLIGHT = 3;
 
 //! Nanoseconds to wait for an image; the compositor may hold every one
-static const u64 VULKAN_WAIT_NANOSECONDS = 5000000000;
+static constexpr u64 VULKAN_WAIT_NANOSECONDS = 5000000000;
 
-static const VkCommandBufferBeginInfo VULKAN_ONE_TIME_SUBMIT = {
+static constexpr VkCommandBufferBeginInfo VULKAN_ONE_TIME_SUBMIT = {
 		VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr,
 		VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, nullptr };
 
 //! Bytes per ring block; a frame takes as many as it needs
-static const u32 VULKAN_RING_BYTES = 2 << 20;
+static constexpr u32 VULKAN_RING_BYTES = 2 << 20;
 //! End of each block only 2D takes: the interface draws when the ring cannot grow
-static const u32 VULKAN_RING_2D_BYTES = 512 << 10;
+static constexpr u32 VULKAN_RING_2D_BYTES = 512 << 10;
 
 //! Bytes a uniform block binding covers, for every stage
-static const u32 VULKAN_UNIFORM_RANGE = 1024;
+static constexpr u32 VULKAN_UNIFORM_RANGE = 1024;
 
 //! Texture bindings per draw
-static const u32 VULKAN_LAYERS = 3;
+static constexpr u32 VULKAN_LAYERS = 3;
 
 //! Sets per descriptor pool, with room for any mix of layouts
-static const u32 VULKAN_POOL_SETS = 512;
+static constexpr u32 VULKAN_POOL_SETS = 512;
 
 
 //! Arena alignment, a multiple of the index width and 3 vertex sizes
 static const u32 VULKAN_ARENA_ALIGN = 1980;
 static const u32 VULKAN_ARENA_BYTES = 8 << 20;
 //! Mali may read past a buffer's end (Arm errata 3781554, 3779191): a page of slack covers it
-static const u32 VULKAN_BUFFER_SLACK = 4096;
+static constexpr u32 VULKAN_BUFFER_SLACK = 4096;
 //! Most bytes one draining pass moves
 static const u32 VULKAN_DRAIN_BYTES = 512 << 10;
 //! Smallest pool; pools of small classes hold more than 64 chunks
@@ -131,13 +131,13 @@ static const u32 VULKAN_POOL_CAP = 256 << 10;
 static const u32 VULKAN_SHARED_UNITS[] = { 4, 36, 44, 60, sizeof(S3DVertexPacked) };
 
 //! Texture memory blocks, shared by textures up to half a block
-static const u32 VULKAN_IMAGE_BLOCK_BYTES = 2 << 20;
+static constexpr u32 VULKAN_IMAGE_BLOCK_BYTES = 2 << 20;
 //! The game's limit on a texture side; the device may take less
-static const u32 VULKAN_MAX_TEXTURE_SIZE = 16384;
+static constexpr u32 VULKAN_MAX_TEXTURE_SIZE = 16384;
 
 //! Pipeline key program fields of the driver's own stages and of the depth clear triangle
-static const u32 VULKAN_FIXED_PROGRAM = 0;
-static const u32 VULKAN_CLEAR_PROGRAM = 0xffff;
+static constexpr u32 VULKAN_FIXED_PROGRAM = 0;
+static constexpr u32 VULKAN_CLEAR_PROGRAM = 0xffff;
 
 //! The stages Metal and Vulkan share, as SPIR-V read from OGLES2ShaderPath
 static const c8* const VULKAN_FIXED_VERTEX = "CDriverCommon.vert.spv";
@@ -187,7 +187,7 @@ struct SVulkanMeshStore
 	};
 	using SHandle = SVulkanBuffer*;
 	static const u32 Kinds = std::size(VULKAN_SHARED_UNITS);
-	static const u32 Frames = VULKAN_FRAMES_IN_FLIGHT;
+	static constexpr u32 Frames = VULKAN_FRAMES_IN_FLIGHT;
 	static const u32 DrainBytes = VULKAN_DRAIN_BYTES;
 
 	//! Kind by vertex size, as in VULKAN_SHARED_UNITS
@@ -747,7 +747,7 @@ template <typename O, typename F, typename T>
 static void destroyIfMade(O owner, F destroy, T handle)
 {
 	if (handle)
-		destroy(owner, handle, 0);
+		destroy(owner, handle, nullptr);
 }
 
 
@@ -869,7 +869,7 @@ static void destroyImage(CVulkanDriver::SImpl* impl, SVulkanImage& image)
 		{
 			impl->ImageBlocks.erase(std::find(impl->ImageBlocks.begin(), impl->ImageBlocks.end(),
 					block));
-			impl->Vk.vkFreeMemory(impl->Device, block->Memory, 0);
+			impl->Vk.vkFreeMemory(impl->Device, block->Memory, nullptr);
 			delete block;
 		}
 	}
@@ -896,7 +896,7 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 			VK_IMAGE_TYPE_2D, format, { width, height, 1 }, levels, 1, VK_SAMPLE_COUNT_1_BIT,
 			VK_IMAGE_TILING_OPTIMAL, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr,
 			VK_IMAGE_LAYOUT_UNDEFINED };
-	const VkResult created = impl->Vk.vkCreateImage(impl->Device, &info, 0, &out.Image);
+	const VkResult created = impl->Vk.vkCreateImage(impl->Device, &info, nullptr, &out.Image);
 	if (created != VK_SUCCESS)
 	{
 		if (lasting)
@@ -984,7 +984,8 @@ static void transition(CVulkanDriver::SImpl* impl, VkCommandBuffer commands, VkI
 	const VkImageMemoryBarrier barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr,
 			srcAccess, dstAccess, from, to,
 			VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, image, { aspects, 0, 1, 0, 1 } };
-	impl->Vk.vkCmdPipelineBarrier(commands, srcStage, dstStage, 0, 0, 0, 0, 0, 1, &barrier);
+	impl->Vk.vkCmdPipelineBarrier(commands, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1,
+			&barrier);
 }
 
 
@@ -1071,7 +1072,8 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 	}
 
 	impl->Vk.vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-			VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, (u32)before.size(), before.data());
+			VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, (u32)before.size(),
+			before.data());
 	const VkClearColorValue clear = {};
 	for (const SVulkanTextureWrite& write : impl->Writes)
 	{
@@ -1098,7 +1100,7 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 					VK_QUEUE_FAMILY_IGNORED,
 					write.Image, { VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 1, 0, 1 } };
 			impl->Vk.vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
-					VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, 0, 0, 0, 1, &source);
+					VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &source);
 			VkImageBlit blit = {};
 			blit.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 0, 1 };
 			blit.srcOffsets[1] = { (s32)core::max_(write.Width >> (level - 1), 1u),
@@ -1110,7 +1112,8 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 					write.Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
 		}
 	impl->Vk.vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
-			VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, 0, 0, 0, (u32)after.size(), after.data());
+			VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, (u32)after.size(),
+			after.data());
 }
 
 
@@ -1396,7 +1399,7 @@ static const VkCompareOp VULKAN_COMPARES[ECFN_NEVER + 1] = {
 };
 
 //! Factors past EBF_SRC_ALPHA_SATURATE read as zero, as OpenGL's
-static const VkBlendFactor VULKAN_BLEND_FACTORS[16] = {
+static constexpr VkBlendFactor VULKAN_BLEND_FACTORS[16] = {
 	VK_BLEND_FACTOR_ZERO,                // EBF_ZERO
 	VK_BLEND_FACTOR_ONE,                 // EBF_ONE
 	VK_BLEND_FACTOR_DST_COLOR,           // EBF_DST_COLOR
@@ -1539,7 +1542,8 @@ static VkPipeline buildPipeline(CVulkanDriver::SImpl* impl, const SVulkanShaderP
 			impl->Passes[1], 0, VK_NULL_HANDLE, 0 };
 
 	VkPipeline pipeline = VK_NULL_HANDLE;
-	result = impl->Vk.vkCreateGraphicsPipelines(impl->Device, impl->Cache, 1, &info, 0, &pipeline);
+	result = impl->Vk.vkCreateGraphicsPipelines(impl->Device, impl->Cache, 1, &info, nullptr,
+			&pipeline);
 	return result == VK_SUCCESS ? pipeline : VK_NULL_HANDLE;
 }
 
@@ -1642,13 +1646,13 @@ static VkDescriptorSet allocateSet(CVulkanDriver::SImpl* impl, u32 layout)
 				nullptr, 0, VULKAN_POOL_SETS, 2, sizes };
 		VkDescriptorPool pool = std::exchange(impl->SparePool, VK_NULL_HANDLE);
 		const VkResult created = pool ? VK_SUCCESS :
-				impl->Vk.vkCreateDescriptorPool(impl->Device, &made, 0, &pool);
+				impl->Vk.vkCreateDescriptorPool(impl->Device, &made, nullptr, &pool);
 		if (created != VK_SUCCESS)
 			return VK_NULL_HANDLE;
 		impl->SetPools.push_back(pool);
 		impl->PoolSetsLeft = VULKAN_POOL_SETS;
 		VkDescriptorPool next = VK_NULL_HANDLE;
-		if (impl->Vk.vkCreateDescriptorPool(impl->Device, &made, 0, &next) == VK_SUCCESS)
+		if (impl->Vk.vkCreateDescriptorPool(impl->Device, &made, nullptr, &next) == VK_SUCCESS)
 			impl->SparePool = next;
 	}
 
@@ -1684,7 +1688,7 @@ static VkDescriptorSet textureSetFor(CVulkanDriver::SImpl* impl,
 		writes[i] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, i, 0, 1,
 				VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &images[i], nullptr, nullptr };
 	}
-	impl->Vk.vkUpdateDescriptorSets(impl->Device, VULKAN_LAYERS, writes, 0, 0);
+	impl->Vk.vkUpdateDescriptorSets(impl->Device, VULKAN_LAYERS, writes, 0, nullptr);
 	impl->TextureSets[textures] = set;
 	return set;
 }
@@ -1721,7 +1725,7 @@ static CVulkanDriver::SImpl::SRingBlock* newRingBlock(CVulkanDriver::SImpl* impl
 		writes[s] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, block->Uniforms[s], 0, 0, 1,
 				VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, nullptr, &info, nullptr };
 	}
-	impl->Vk.vkUpdateDescriptorSets(impl->Device, 2, writes, 0, 0);
+	impl->Vk.vkUpdateDescriptorSets(impl->Device, 2, writes, 0, nullptr);
 	return block;
 }
 
@@ -1975,7 +1979,7 @@ static VkShaderModule moduleFrom(CVulkanDriver::SImpl* impl, const u32* words, s
 	const VkShaderModuleCreateInfo info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, nullptr, 0,
 			count * 4, words };
 	VkShaderModule module = VK_NULL_HANDLE;
-	return impl->Vk.vkCreateShaderModule(impl->Device, &info, 0, &module) == VK_SUCCESS ?
+	return impl->Vk.vkCreateShaderModule(impl->Device, &info, nullptr, &module) == VK_SUCCESS ?
 			module : VK_NULL_HANDLE;
 }
 
@@ -2025,7 +2029,7 @@ static bool createSurface(CVulkanDriver::SImpl* impl, SDL_Window* window)
 static VkFormat surfaceFormat(CVulkanDriver::SImpl* impl)
 {
 	u32 count = 0;
-	impl->Vk.vkGetPhysicalDeviceSurfaceFormatsKHR(impl->Gpu, impl->Surface, &count, 0);
+	impl->Vk.vkGetPhysicalDeviceSurfaceFormatsKHR(impl->Gpu, impl->Surface, &count, nullptr);
 	std::vector<VkSurfaceFormatKHR> formats(count);
 	impl->Vk.vkGetPhysicalDeviceSurfaceFormatsKHR(impl->Gpu, impl->Surface, &count, formats.data());
 	VkFormat first = VK_FORMAT_UNDEFINED;
@@ -2098,7 +2102,7 @@ static VkRenderPass createPass(CVulkanDriver::SImpl* impl, bool clearColor)
 	const VkRenderPassCreateInfo info = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, nullptr, 0, 2,
 			attachments, 1, &subpass, 1, &dependency };
 	VkRenderPass pass = VK_NULL_HANDLE;
-	return impl->Vk.vkCreateRenderPass(impl->Device, &info, 0, &pass) == VK_SUCCESS ?
+	return impl->Vk.vkCreateRenderPass(impl->Device, &info, nullptr, &pass) == VK_SUCCESS ?
 			pass : VK_NULL_HANDLE;
 }
 
@@ -2107,9 +2111,9 @@ static VkRenderPass createPass(CVulkanDriver::SImpl* impl, bool clearColor)
 static void destroySwapchain(CVulkanDriver::SImpl* impl)
 {
 	for (VkFramebuffer framebuffer : impl->Framebuffers)
-		impl->Vk.vkDestroyFramebuffer(impl->Device, framebuffer, 0);
+		impl->Vk.vkDestroyFramebuffer(impl->Device, framebuffer, nullptr);
 	for (VkImageView view : impl->Views)
-		impl->Vk.vkDestroyImageView(impl->Device, view, 0);
+		impl->Vk.vkDestroyImageView(impl->Device, view, nullptr);
 	impl->Framebuffers.clear();
 	impl->Views.clear();
 	impl->Images.clear();
@@ -2153,7 +2157,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 		count = caps.maxImageCount;
 
 	u32 modes = 0;
-	impl->Vk.vkGetPhysicalDeviceSurfacePresentModesKHR(impl->Gpu, impl->Surface, &modes, 0);
+	impl->Vk.vkGetPhysicalDeviceSurfacePresentModesKHR(impl->Gpu, impl->Surface, &modes, nullptr);
 	std::vector<VkPresentModeKHR> available(modes);
 	impl->Vk.vkGetPhysicalDeviceSurfacePresentModesKHR(impl->Gpu, impl->Surface, &modes,
 			available.data());
@@ -2183,7 +2187,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 	info.preTransform = turned ||
 			!(caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) ?
 			caps.currentTransform : VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-	static const VkCompositeAlphaFlagBitsKHR alphas[] = { VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+	static constexpr VkCompositeAlphaFlagBitsKHR alphas[] = { VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
 			VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
 			VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR };
 	const auto alpha = std::find_if(std::begin(alphas), std::end(alphas),
@@ -2194,7 +2198,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 	info.oldSwapchain = impl->Swapchain;
 
 	VkSwapchainKHR swapchain = VK_NULL_HANDLE;
-	const VkResult made = impl->Vk.vkCreateSwapchainKHR(impl->Device, &info, 0, &swapchain);
+	const VkResult made = impl->Vk.vkCreateSwapchainKHR(impl->Device, &info, nullptr, &swapchain);
 	//! A failed call still retires the old chain
 	destroySwapchain(impl);
 	if (made != VK_SUCCESS)
@@ -2206,7 +2210,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 			(caps.currentTransform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ? 1 : -1);
 
 	u32 images = 0;
-	VkResult listed = impl->Vk.vkGetSwapchainImagesKHR(impl->Device, swapchain, &images, 0);
+	VkResult listed = impl->Vk.vkGetSwapchainImagesKHR(impl->Device, swapchain, &images, nullptr);
 	if (listed == VK_SUCCESS && !images)
 		listed = VK_ERROR_INITIALIZATION_FAILED;
 	if (listed != VK_SUCCESS)
@@ -2217,7 +2221,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 	const VkSemaphoreCreateInfo semaphore = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr, 0 };
 	impl->RenderDone.assign(images, VK_NULL_HANDLE);
 	for (VkSemaphore& done : impl->RenderDone)
-		if (const VkResult signal = impl->Vk.vkCreateSemaphore(impl->Device, &semaphore, 0,
+		if (const VkResult signal = impl->Vk.vkCreateSemaphore(impl->Device, &semaphore, nullptr,
 				&done); signal != VK_SUCCESS)
 			return signal;
 
@@ -2232,7 +2236,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 				impl->Images[i], VK_IMAGE_VIEW_TYPE_2D,
 				impl->ColorFormat, {}, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
 		VkImageView created = VK_NULL_HANDLE;
-		if (const VkResult viewed = impl->Vk.vkCreateImageView(impl->Device, &view, 0,
+		if (const VkResult viewed = impl->Vk.vkCreateImageView(impl->Device, &view, nullptr,
 				&created); viewed != VK_SUCCESS)
 			return viewed;
 		impl->Views.push_back(created);
@@ -2243,8 +2247,8 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 		const VkFramebufferCreateInfo framebuffer = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
 				nullptr, 0, impl->Passes[1], 2, attachments, extent.width, extent.height, 1 };
 		VkFramebuffer target = VK_NULL_HANDLE;
-		if (const VkResult framed = impl->Vk.vkCreateFramebuffer(impl->Device, &framebuffer, 0,
-				&target); framed != VK_SUCCESS)
+		if (const VkResult framed = impl->Vk.vkCreateFramebuffer(impl->Device, &framebuffer,
+				nullptr, &target); framed != VK_SUCCESS)
 			return framed;
 		impl->Framebuffers.push_back(target);
 	}
@@ -2303,11 +2307,11 @@ CVulkanDriver::~CVulkanDriver()
 			delete Programs[i];
 
 		for (const auto& [key, pipeline] : impl->Pipelines)
-			impl->Vk.vkDestroyPipeline(impl->Device, pipeline, 0);
+			impl->Vk.vkDestroyPipeline(impl->Device, pipeline, nullptr);
 		for (const auto& [key, sampler] : impl->Samplers)
-			impl->Vk.vkDestroySampler(impl->Device, sampler, 0);
+			impl->Vk.vkDestroySampler(impl->Device, sampler, nullptr);
 		for (VkDescriptorPool pool : impl->SetPools)
-			impl->Vk.vkDestroyDescriptorPool(impl->Device, pool, 0);
+			impl->Vk.vkDestroyDescriptorPool(impl->Device, pool, nullptr);
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyDescriptorPool, impl->SparePool);
 		destroyImage(impl, impl->Black);
 
@@ -2331,12 +2335,12 @@ CVulkanDriver::~CVulkanDriver()
 		}
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyCommandPool, impl->UploadPool);
 
-		impl->Vk.vkDestroyDevice(impl->Device, 0);
+		impl->Vk.vkDestroyDevice(impl->Device, nullptr);
 	}
 
 	SDL_Vulkan_DestroySurface(impl->Instance, impl->Surface, nullptr);
 	if (impl->Instance)
-		impl->Vk.vkDestroyInstance(impl->Instance, 0);
+		impl->Vk.vkDestroyInstance(impl->Instance, nullptr);
 
 	delete impl;
 }
@@ -2367,9 +2371,9 @@ bool CVulkanDriver::genericDriverInit()
 	IRR_VULKAN_GLOBAL(IRR_VULKAN_TAKE)
 
 	u32 count = 0;
-	impl->Vk.vkEnumerateInstanceExtensionProperties(0, &count, 0);
+	impl->Vk.vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
 	std::vector<VkExtensionProperties> instanceExtensions(count);
-	impl->Vk.vkEnumerateInstanceExtensionProperties(0, &count, instanceExtensions.data());
+	impl->Vk.vkEnumerateInstanceExtensionProperties(nullptr, &count, instanceExtensions.data());
 
 	Uint32 requiredExtensionCount = 0;
 	const char* const* requiredExtensions =
@@ -2404,7 +2408,7 @@ bool CVulkanDriver::genericDriverInit()
 	//! With no GPU past 1.0 the instance is remade as 1.0, so layers make no 1.1 queries
 	for (;;)
 	{
-		const VkResult created = impl->Vk.vkCreateInstance(&instance, 0, &impl->Instance);
+		const VkResult created = impl->Vk.vkCreateInstance(&instance, nullptr, &impl->Instance);
 		if (created != VK_SUCCESS)
 		{
 			logFailed("Could not create a Vulkan instance", created);
@@ -2412,7 +2416,7 @@ bool CVulkanDriver::genericDriverInit()
 		}
 		IRR_VULKAN_INSTANCE(IRR_VULKAN_TAKE)
 
-		if (impl->Vk.vkEnumeratePhysicalDevices(impl->Instance, &count, 0) != VK_SUCCESS)
+		if (impl->Vk.vkEnumeratePhysicalDevices(impl->Instance, &count, nullptr) != VK_SUCCESS)
 			count = 0;
 		gpus.resize(count);
 		if (count && impl->Vk.vkEnumeratePhysicalDevices(impl->Instance, &count,
@@ -2428,11 +2432,11 @@ bool CVulkanDriver::genericDriverInit()
 		if (!count || newest >= VK_API_VERSION_1_1 ||
 				application.apiVersion == VK_API_VERSION_1_0)
 			break;
-		impl->Vk.vkDestroyInstance(std::exchange(impl->Instance, nullptr), 0);
+		impl->Vk.vkDestroyInstance(std::exchange(impl->Instance, nullptr), nullptr);
 		application.apiVersion = VK_API_VERSION_1_0;
 	}
 
-	impl->Window = SDLDevice ? SDLDevice->getDrawTarget() : 0;
+	impl->Window = SDLDevice ? SDLDevice->getDrawTarget() : nullptr;
 	if (!impl->Window)
 	{
 		os::Printer::log("The window is gone, Vulkan has nothing to draw into", ELL_WARNING);
@@ -2458,7 +2462,7 @@ bool CVulkanDriver::genericDriverInit()
 			continue;
 		}
 		u32 families = 0;
-		impl->Vk.vkGetPhysicalDeviceQueueFamilyProperties(gpus[g], &families, 0);
+		impl->Vk.vkGetPhysicalDeviceQueueFamilyProperties(gpus[g], &families, nullptr);
 		std::vector<VkQueueFamilyProperties> queues(families);
 		impl->Vk.vkGetPhysicalDeviceQueueFamilyProperties(gpus[g], &families, queues.data());
 		for (u32 f = 0; f < families; ++f)
@@ -2501,9 +2505,10 @@ bool CVulkanDriver::genericDriverInit()
 	impl->Features.fillModeNonSolid = supported.fillModeNonSolid;
 	impl->Features.samplerAnisotropy = supported.samplerAnisotropy;
 
-	impl->Vk.vkEnumerateDeviceExtensionProperties(impl->Gpu, 0, &count, 0);
+	impl->Vk.vkEnumerateDeviceExtensionProperties(impl->Gpu, nullptr, &count, nullptr);
 	std::vector<VkExtensionProperties> deviceExtensions(count);
-	impl->Vk.vkEnumerateDeviceExtensionProperties(impl->Gpu, 0, &count, deviceExtensions.data());
+	impl->Vk.vkEnumerateDeviceExtensionProperties(impl->Gpu, nullptr, &count,
+			deviceExtensions.data());
 	extensions = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 	//! A device with portability_subset must have it enabled
 	if (hasExtension(deviceExtensions, "VK_KHR_portability_subset"))
@@ -2537,7 +2542,7 @@ bool CVulkanDriver::genericDriverInit()
 	const VkDeviceCreateInfo device = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
 			impl->Use13 ? &features13 : nullptr, 0, 1, &queue, 0, nullptr,
 			(u32)extensions.size(), extensions.data(), &impl->Features };
-	const VkResult made = impl->Vk.vkCreateDevice(impl->Gpu, &device, 0, &impl->Device);
+	const VkResult made = impl->Vk.vkCreateDevice(impl->Gpu, &device, nullptr, &impl->Device);
 	if (made != VK_SUCCESS)
 	{
 		logFailed("Could not create a Vulkan device", made);
@@ -2563,7 +2568,7 @@ bool CVulkanDriver::genericDriverInit()
 		impl->Vk.vkGetPhysicalDeviceFormatProperties(impl->Gpu, format, &properties);
 		return (properties.optimalTilingFeatures & needs) == needs;
 	};
-	static const VkFormatFeatureFlags textureNeeds = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+	static constexpr VkFormatFeatureFlags textureNeeds = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
 			VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT |
 			VK_FORMAT_FEATURE_TRANSFER_SRC_BIT;
 	if (supports(VK_FORMAT_B8G8R8A8_UNORM, textureNeeds))
@@ -2571,13 +2576,13 @@ bool CVulkanDriver::genericDriverInit()
 	impl->PackedR5G6B5 = supports(VK_FORMAT_R5G6B5_UNORM_PACK16, textureNeeds);
 	impl->PackedA1R5G5B5 = supports(VK_FORMAT_A1R5G5B5_UNORM_PACK16, textureNeeds);
 	//! Mip levels are blits with a linear filter
-	static const VkFormatFeatureFlags mipmapNeeds = VK_FORMAT_FEATURE_BLIT_SRC_BIT |
+	static constexpr VkFormatFeatureFlags mipmapNeeds = VK_FORMAT_FEATURE_BLIT_SRC_BIT |
 			VK_FORMAT_FEATURE_BLIT_DST_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 	impl->Mipmaps32 = supports(impl->TextureFormat, mipmapNeeds);
 	impl->MipmapsR5G6B5 = supports(VK_FORMAT_R5G6B5_UNORM_PACK16, mipmapNeeds);
 	impl->MipmapsA1R5G5B5 = supports(VK_FORMAT_A1R5G5B5_UNORM_PACK16, mipmapNeeds);
 
-	static const VkFormat depths[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D24_UNORM_S8_UINT,
+	static constexpr VkFormat depths[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D24_UNORM_S8_UINT,
 			VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D16_UNORM };
 	for (VkFormat depth : depths)
 		if (!impl->DepthFormat && supports(depth, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT))
@@ -2595,8 +2600,9 @@ bool CVulkanDriver::genericDriverInit()
 	}
 
 	const VkDescriptorSetLayoutBinding uniforms[2] = {
-		{ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT, 0 },
-		{ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0 } };
+		{ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr },
+		{ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, VK_SHADER_STAGE_FRAGMENT_BIT,
+				nullptr } };
 	VkDescriptorSetLayoutBinding textures[VULKAN_LAYERS];
 	for (u32 i = 0; i < VULKAN_LAYERS; ++i)
 		textures[i] = { i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
@@ -2607,7 +2613,7 @@ bool CVulkanDriver::genericDriverInit()
 		const VkDescriptorSetLayoutCreateInfo layout =
 				{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0,
 				s < 2 ? 1 : VULKAN_LAYERS, s < 2 ? &uniforms[s] : textures };
-		impl->Vk.vkCreateDescriptorSetLayout(impl->Device, &layout, 0, &impl->SetLayouts[s]);
+		impl->Vk.vkCreateDescriptorSetLayout(impl->Device, &layout, nullptr, &impl->SetLayouts[s]);
 	}
 
 	const VkPushConstantRange turn = { VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(s32) };
@@ -2615,7 +2621,7 @@ bool CVulkanDriver::genericDriverInit()
 			{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, nullptr, 0, 3, impl->SetLayouts, 1,
 			&turn };
 	if (!impl->SetLayouts[0] || !impl->SetLayouts[1] || !impl->SetLayouts[2] ||
-			impl->Vk.vkCreatePipelineLayout(impl->Device, &pipelineLayout, 0,
+			impl->Vk.vkCreatePipelineLayout(impl->Device, &pipelineLayout, nullptr,
 			&impl->Layout) != VK_SUCCESS)
 	{
 		os::Printer::log("Could not create the Vulkan pipeline layout", ELL_ERROR);
@@ -2624,7 +2630,7 @@ bool CVulkanDriver::genericDriverInit()
 
 	VkPipelineCacheCreateInfo cache = {};
 	cache.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-	impl->Vk.vkCreatePipelineCache(impl->Device, &cache, 0, &impl->Cache);
+	impl->Vk.vkCreatePipelineCache(impl->Device, &cache, nullptr, &impl->Cache);
 
 	const VkCommandPoolCreateInfo pool = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, 0,
 			impl->QueueFamily };
@@ -2633,14 +2639,15 @@ bool CVulkanDriver::genericDriverInit()
 	const VkSemaphoreCreateInfo semaphore = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, nullptr, 0 };
 	for (SImpl::SSlot& slot : impl->Slots)
 	{
-		bool ready = impl->Vk.vkCreateCommandPool(impl->Device, &pool, 0, &slot.Pool) == VK_SUCCESS;
+		bool ready = impl->Vk.vkCreateCommandPool(impl->Device, &pool, nullptr, &slot.Pool) ==
+				VK_SUCCESS;
 		const VkCommandBufferAllocateInfo alloc = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 				nullptr, slot.Pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 2 };
 		VkCommandBuffer buffers[2] = {};
 		ready = ready &&
 				impl->Vk.vkAllocateCommandBuffers(impl->Device, &alloc, buffers) == VK_SUCCESS &&
-				impl->Vk.vkCreateFence(impl->Device, &fence, 0, &slot.Done) == VK_SUCCESS &&
-				impl->Vk.vkCreateSemaphore(impl->Device, &semaphore, 0,
+				impl->Vk.vkCreateFence(impl->Device, &fence, nullptr, &slot.Done) == VK_SUCCESS &&
+				impl->Vk.vkCreateSemaphore(impl->Device, &semaphore, nullptr,
 				&slot.ImageReady) == VK_SUCCESS;
 		if (!ready)
 		{
@@ -2651,7 +2658,7 @@ bool CVulkanDriver::genericDriverInit()
 		slot.Uploads = buffers[1];
 	}
 
-	if (impl->Vk.vkCreateCommandPool(impl->Device, &pool, 0, &impl->UploadPool) != VK_SUCCESS)
+	if (impl->Vk.vkCreateCommandPool(impl->Device, &pool, nullptr, &impl->UploadPool) != VK_SUCCESS)
 		return false;
 	const VkCommandBufferAllocateInfo oneOff = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
 			nullptr, impl->UploadPool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1 };
@@ -2797,7 +2804,7 @@ static bool bindTextures(CVulkanDriver::SImpl* impl,
 	if (set == impl->BoundTextures)
 		return true;
 	impl->Vk.vkCmdBindDescriptorSets(impl->commands(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-			impl->Layout, 2, 1, &set, 0, 0);
+			impl->Layout, 2, 1, &set, 0, nullptr);
 	impl->BoundTextures = set;
 	return true;
 }
@@ -3234,13 +3241,13 @@ IImage* CVulkanDriver::createScreenShot(video::ECOLOR_FORMAT format, video::E_RE
 	if (!impl->Started || impl->Submitted || !impl->HaveImage || !impl->Readable ||
 			target != ERT_FRAME_BUFFER || (format != ECF_A1R5G5B5 && format != ECF_R5G6B5 &&
 			format != ECF_R8G8B8 && format != ECF_A8R8G8B8))
-		return 0;
+		return nullptr;
 
 	const u32 width = impl->Extent.width;
 	const u32 height = impl->Extent.height;
 	SVulkanBuffer staging;
 	if (!createBuffer(impl, width * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, staging))
-		return 0;
+		return nullptr;
 
 	endEncoding(impl);
 	const VkCommandBuffer commands = impl->commands();
@@ -3258,7 +3265,7 @@ IImage* CVulkanDriver::createScreenShot(video::ECOLOR_FORMAT format, video::E_RE
 	{
 		impl->Started = false;
 		destroyBuffer(impl, staging);
-		return 0;
+		return nullptr;
 	}
 	impl->Vk.vkWaitForFences(impl->Device, 1, &impl->Slots[impl->RingIndex].Done, VK_TRUE,
 			UINT64_MAX);
@@ -3322,7 +3329,7 @@ bool CVulkanDriver::bindMaterialPipeline(E_VERTEX_TYPE vType, u32 topology)
 
 	const CVulkanTexture* texture = static_cast<const CVulkanTexture*>(Material.getTexture(0));
 	//! An empty texture reads as opaque black, as an incomplete one in OpenGL
-	const bool textured = texture != 0;
+	const bool textured = texture != nullptr;
 	//! Alpha-tested materials take alpha from the texture alone
 	const u32 alphaSource = textured && alphaTest ? 1 : 0;
 	const VkPipeline pipeline = pipelineFor(impl, 0, VULKAN_FIXED_PROGRAM, vType, topology, blend,
@@ -3373,7 +3380,7 @@ bool CVulkanDriver::bindDrawState()
 
 CNullDriver::SHWBufferLink* CVulkanDriver::createHardwareBuffer(const scene::IMeshBuffer* mb)
 {
-	return mb && Impl->Device ? createMeshLink(Impl->Meshes, mb) : 0;
+	return mb && Impl->Device ? createMeshLink(Impl->Meshes, mb) : nullptr;
 }
 
 
@@ -3539,10 +3546,10 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 	}
 
 	const CVulkanTexture* vulkan = static_cast<const CVulkanTexture*>(texture);
-	const bool textured = vulkan != 0;
+	const bool textured = vulkan != nullptr;
 	//! Alpha channel only with a texture; if unused, vertex alpha alone
 	alphaChannel &= textured;
-	const VkPipeline pipeline = pipelineFor(impl, 0, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
+	const VkPipeline pipeline = pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
 			VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, alpha || alphaChannel ? DRIVER_BLEND_ALPHA : 0,
 			textured, false, 0, ECFN_DISABLED, false, false,
 			textured && alpha && !alphaChannel ? 2 : 0);
@@ -3603,7 +3610,7 @@ void CVulkanDriver::draw3DLine(const core::vector3df& start, const core::vector3
 		return;
 
 	//! No culling: the quad's winding flips with the line's direction
-	const VkPipeline pipeline = pipelineFor(impl, 0, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
+	const VkPipeline pipeline = pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, EVT_STANDARD,
 			quad ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
 			color.getAlpha() < 255 ? DRIVER_BLEND_ALPHA : 0, false, false,
 			0, depthCompare(), depthWrite(), false);
@@ -3750,7 +3757,7 @@ void CVulkanDriver::setGameConstant(u32 id, u32 bits)
 	if (!impl->Device || !waitIdle(impl))
 		return;
 	for (const auto& [key, pipeline] : impl->Pipelines)
-		impl->Vk.vkDestroyPipeline(impl->Device, pipeline, 0);
+		impl->Vk.vkDestroyPipeline(impl->Device, pipeline, nullptr);
 	impl->Pipelines.clear();
 	impl->LastPipelineKey = UINT64_MAX;
 	impl->LastPipeline = VK_NULL_HANDLE;
@@ -3893,7 +3900,7 @@ core::dimension2du CVulkanDriver::getMaxTextureSize() const
 ITexture* CVulkanDriver::createDeviceDependentTexture(const io::path& name, IImage* image)
 {
 	if (!image || !Impl->Device)
-		return 0;
+		return nullptr;
 
 	return new CVulkanTexture(name, image, this, getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY));
 }
@@ -3906,7 +3913,7 @@ IVideoDriver* createVulkanDriver(const SIrrlichtCreationParameters& params,
 	if (!driver->genericDriverInit())
 	{
 		driver->drop();
-		return 0;
+		return nullptr;
 	}
 	return driver;
 }

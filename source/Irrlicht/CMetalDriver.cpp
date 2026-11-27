@@ -36,30 +36,30 @@
 namespace irr::video
 {
 
-static const u32 METAL_FRAMES_IN_FLIGHT = 3;
+static constexpr u32 METAL_FRAMES_IN_FLIGHT = 3;
 //! Seconds a frame slot and a pipeline build may take; past them the GPU or its compiler is taken
 //! as stopped for good
-static const int64_t METAL_SLOT_SECONDS = 10;
-static const int64_t METAL_PIPELINE_SECONDS = 30;
+static constexpr int64_t METAL_SLOT_SECONDS = 10;
+static constexpr int64_t METAL_PIPELINE_SECONDS = 30;
 
 
 //! Bytes per ring block
-static const u32 METAL_RING_BYTES = 2 << 20;
+static constexpr u32 METAL_RING_BYTES = 2 << 20;
 //! End of each block only 2D takes: the interface draws when the ring cannot grow
-static const u32 METAL_RING_2D_BYTES = 512 << 10;
+static constexpr u32 METAL_RING_2D_BYTES = 512 << 10;
 
 //! Smallest mesh pool; classes below it share one of this size
 static const u32 METAL_POOL_FLOOR = 64 << 10;
 //! Largest pool of up to 64 chunks: a class in little use leaves less of it unused
 static const u32 METAL_POOL_CAP = 256 << 10;
 //! Metal's alignment for vertex and index offsets
-static const u32 METAL_STAGE_ALIGNMENT = 4;
+static constexpr u32 METAL_STAGE_ALIGNMENT = 4;
 
 //! Driver buffer slots, above those the game's programs use; the build puts the stages' uniform
 //! blocks there
-static const u32 METAL_VERTEX_INDEX = 30;
-static const u32 METAL_UNIFORM_INDEX = 28;
-static const u32 METAL_FOG_INDEX = 29;
+static constexpr u32 METAL_VERTEX_INDEX = 30;
+static constexpr u32 METAL_UNIFORM_INDEX = 28;
+static constexpr u32 METAL_FOG_INDEX = 29;
 
 //! The driver's stages as MSL in its shader folder: fixed vertex, fixed fragment, depth clear
 static const c8* const METAL_DRIVER_STAGES[3] = { "vs_fixed3d.metal", "fs_fixed3d.metal",
@@ -289,15 +289,15 @@ class CMetalRenderTarget : public IRenderTarget
 public:
 	CMetalRenderTarget(const core::dimension2d<u32>& size) : Size(size) { DriverType = EDT_METAL; }
 
-	~CMetalRenderTarget() IRR_OVERRIDE { setTextures(0, 0, 0, 0, 0); }
+	~CMetalRenderTarget() IRR_OVERRIDE { setTextures(nullptr, 0, nullptr, nullptr, 0); }
 
 	void setTextures(ITexture* const* textures, u32 numTextures, ITexture* depthStencil,
 			const E_CUBE_SURFACE*, u32) IRR_OVERRIDE
 	{
 		ITexture* color = numTextures && textures[0] &&
-				textures[0]->getDriverType() == EDT_METAL ? textures[0] : 0;
+				textures[0]->getDriverType() == EDT_METAL ? textures[0] : nullptr;
 		ITexture* depth = depthStencil && depthStencil->getDriverType() == EDT_METAL ?
-				depthStencil : 0;
+				depthStencil : nullptr;
 		//! Grab before drop: the new ones may be the old
 		if (color)
 			color->grab();
@@ -336,7 +336,7 @@ struct SMetalMeshStore
 	using SRange = NS::SharedPtr<MTL::Buffer>;
 	using SHandle = NS::SharedPtr<MTL::Buffer>;
 	static const u32 Kinds = 1;
-	static const u32 Frames = METAL_FRAMES_IN_FLIGHT;
+	static constexpr u32 Frames = METAL_FRAMES_IN_FLIGHT;
 	//! Most bytes one draining pass moves
 	static const u32 DrainBytes = 8 << 20;
 
@@ -514,7 +514,7 @@ struct CMetalDriver::SImpl
 
 	MTL::RenderPipelineState* BoundPipeline = nullptr;
 	//! Renderer whose constants the encoder holds
-	CMetalShaderRenderer* BoundConstants = 0;
+	CMetalShaderRenderer* BoundConstants = nullptr;
 	MTL::DepthStencilState* BoundDepth = nullptr;
 	MTL::Texture* BoundTexture = nullptr;
 	MTL::SamplerState* BoundSampler = nullptr;
@@ -606,7 +606,7 @@ struct CMetalDriver::SImpl
 		BoundCull.reset(); BoundFill.reset(); Fog.reset(); TwoDStanding = false;
 		BoundScissor.x = BoundScissor.y = BoundScissor.width = BoundScissor.height = 0;
 		BoundViewport = MTL::Viewport{ 0, 0, 0, 0, 0, 0 };
-		BoundConstants = 0;
+		BoundConstants = nullptr;
 	}
 
 	~SImpl()
@@ -630,7 +630,7 @@ static MTL::ColorWriteMask writeMaskFor(u32 planes)
 
 
 //! Factors past EBF_SRC_ALPHA_SATURATE read as zero, as OpenGL's
-static const MTL::BlendFactor METAL_BLEND_FACTORS[16] = {
+static constexpr MTL::BlendFactor METAL_BLEND_FACTORS[16] = {
 	MTL::BlendFactorZero,                     // EBF_ZERO
 	MTL::BlendFactorOne,                      // EBF_ONE
 	MTL::BlendFactorDestinationColor,         // EBF_DST_COLOR
@@ -969,7 +969,7 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 		CIrrDeviceSDL* device)
 {
 	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
-	Impl->Layer = NS::RetainPtr((CA::MetalLayer*)(device ? device->getDrawTarget() : 0));
+	Impl->Layer = NS::RetainPtr((CA::MetalLayer*)(device ? device->getDrawTarget() : nullptr));
 	if (!Impl->Layer)
 	{
 		os::Printer::log("The device made no Metal layer to draw into", ELL_ERROR);
@@ -1686,7 +1686,7 @@ bool CMetalDriver::bindMaterialPipeline(E_VERTEX_TYPE vType)
 			base == EMT_TRANSPARENT_ALPHA_CHANNEL_REF;
 
 	//! Textured alpha channel materials take alpha from the texture alone
-	const bool textured = Material.getTexture(0) != 0;
+	const bool textured = Material.getTexture(0) != nullptr;
 	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, textured, alphaTest, blend, vType,
 			textured && alphaTest ? 1 : 0, Material.ColorMask);
 	if (!pipeline)
@@ -1882,8 +1882,8 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 
 	const CMetalTexture* metal = static_cast<const CMetalTexture*>(texture);
 	//! Texture alpha only with a texture and alphaChannel
-	alphaChannel &= metal != 0;
-	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, metal != 0, false,
+	alphaChannel &= metal != nullptr;
+	MTL::RenderPipelineState* pipeline = pipelineFor(Impl, metal != nullptr, false,
 			alpha || alphaChannel ? DRIVER_BLEND_ALPHA : 0, EVT_STANDARD, metal && alpha &&
 			!alphaChannel ? 2 : 0);
 	if (!pipeline)
@@ -2086,7 +2086,7 @@ ITexture* CMetalDriver::addRenderTargetTexture(const core::dimension2d<u32>& siz
 {
 	//! Metal aborts on a texture descriptor of no size
 	if (!size.Width || !size.Height)
-		return 0;
+		return nullptr;
 
 	CMetalTexture* texture = new CMetalTexture(name, size, format, Impl->Device.get(),
 			Impl->PackedTextures);
@@ -2170,7 +2170,7 @@ void CMetalDriver::OnResize(const core::dimension2d<u32>& size)
 ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImage* image)
 {
 	if (!image)
-		return 0;
+		return nullptr;
 
 	return new CMetalTexture(name, image, Impl->Queue.get(),
 			textureFormatFor(this, Impl->PackedTextures, image->getColorFormat()),
@@ -2191,7 +2191,7 @@ IImage* CMetalDriver::createScreenShot(video::ECOLOR_FORMAT format,
 	if (!Impl->Presented || target != ERT_FRAME_BUFFER ||
 			(format != ECF_A1R5G5B5 && format != ECF_R5G6B5 && format != ECF_R8G8B8 &&
 			format != ECF_A8R8G8B8))
-		return 0;
+		return nullptr;
 
 	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
 	Impl->Submitted->waitUntilCompleted();
@@ -2207,7 +2207,7 @@ IImage* CMetalDriver::createScreenShot(video::ECOLOR_FORMAT format,
 			MTL::StorageModeShared : MTL::StorageModeManaged);
 	const NS::SharedPtr<MTL::Texture> readable = NS::TransferPtr(Impl->Device->newTexture(desc));
 	if (!readable)
-		return 0;
+		return nullptr;
 
 	MTL::CommandBuffer* commands = Impl->Queue->commandBuffer();
 	MTL::BlitCommandEncoder* blit = commands->blitCommandEncoder();
@@ -2243,7 +2243,7 @@ IVideoDriver* createMetalDriver(const SIrrlichtCreationParameters& params,
 	if (!driver->genericDriverInit(params, device))
 	{
 		driver->drop();
-		return 0;
+		return nullptr;
 	}
 	return driver;
 }

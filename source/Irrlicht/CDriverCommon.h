@@ -29,11 +29,11 @@ namespace irr::video
 {
 
 //! The widest line drawn, as wide as OpenGL goes
-static const f32 DRIVER_MAX_LINE_WIDTH = 16.0f;
+static constexpr f32 DRIVER_MAX_LINE_WIDTH = 16.0f;
 
 inline bool readWhole(io::IFileSystem* fs, const io::path& path, core::array<c8>& out)
 {
-	io::IReadFile* file = fs ? fs->createAndOpenFile(path) : 0;
+	io::IReadFile* file = fs ? fs->createAndOpenFile(path) : nullptr;
 	if (!file)
 		return false;
 
@@ -527,7 +527,7 @@ public:
 
 		//! Only level 0 of a single layer exists; render targets stay on the GPU
 		if (!made() || mipmapLevel || layer || IsRenderTarget)
-			return 0;
+			return nullptr;
 
 		if (!Locked)
 		{
@@ -540,7 +540,7 @@ public:
 
 	void unlock() IRR_OVERRIDE
 	{
-		IImage* const written = LockReadOnly ? 0 : (Image ? Image : Locked);
+		IImage* const written = LockReadOnly ? nullptr : (Image ? Image : Locked);
 		LockReadOnly = false;
 		if (written)
 			write(written);
@@ -548,12 +548,12 @@ public:
 		if (Locked)
 		{
 			Locked->drop();
-			Locked = 0;
+			Locked = nullptr;
 		}
 	}
 
 	//! Every upload rebuilds the levels
-	void regenerateMipMapLevels(void* = 0, u32 = 0) IRR_OVERRIDE {}
+	void regenerateMipMapLevels(void* = nullptr, u32 = 0) IRR_OVERRIDE {}
 
 protected:
 	CDriverTexture(const io::path& name, E_DRIVER_TYPE driver) : ITexture(name, ETT_2D)
@@ -584,7 +584,7 @@ protected:
 		if (!keep && Image)
 		{
 			Image->drop();
-			Image = 0;
+			Image = nullptr;
 		}
 	}
 
@@ -594,9 +594,9 @@ protected:
 	virtual void read(IImage* into) = 0;
 	virtual void write(const IImage* pixels) = 0;
 
-	IImage* Image = 0;
+	IImage* Image = nullptr;
 	//! Copy from lock to unlock of a texture that keeps no image
-	IImage* Locked = 0;
+	IImage* Locked = nullptr;
 	bool LockReadOnly = false;
 };
 
@@ -800,7 +800,7 @@ public:
 			IShaderConstantSetCallBack* callback,
 			E_MATERIAL_TYPE baseMaterial, s32 userData) IRR_OVERRIDE
 	{
-		static const c8 marker[] = "//SHADER:";
+		static constexpr c8 marker[] = "//SHADER:";
 		const u32 markerLength = sizeof(marker) - 1;
 		if (!vertexShaderProgram || strncmp(vertexShaderProgram, marker, markerLength) != 0)
 		{
@@ -977,7 +977,7 @@ public:
 
 			//! A buffer linked here already skips the checks of getBufferLink
 			SHWBufferLink* link = buffers[i] ?
-					static_cast<SHWBufferLink*>(buffers[i]->getHWBuffer()) : 0;
+					static_cast<SHWBufferLink*>(buffers[i]->getHWBuffer()) : nullptr;
 			if (!link || link->Owner != this)
 				link = getBufferLink(buffers[i]);
 			if (link)
@@ -1019,7 +1019,7 @@ protected:
 			//! Freed here: not in HWBufferList yet
 			meshes.release(link);
 			delete link;
-			return 0;
+			return nullptr;
 		}
 		link->listPosition = HWBufferList.insert(HWBufferList.end(), link);
 		return link;
@@ -1186,7 +1186,7 @@ protected:
 	//! Prebuilt programs, the renderers of their materials by type, and the current material's
 	core::array<TProgram*> Programs;
 	core::array<TRenderer*> ShaderMaterials;
-	TRenderer* ShaderRenderer = 0;
+	TRenderer* ShaderRenderer = nullptr;
 };
 
 } // end namespace irr::video
