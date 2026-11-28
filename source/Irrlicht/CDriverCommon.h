@@ -1212,6 +1212,33 @@ private:
 };
 
 
+//! What every driver keeps of a prebuilt program
+struct SDriverProgram
+{
+	core::stringc Name;
+	//! The functions of the library that make its stages
+	std::string VertexStage, FragmentStage;
+	//! The vertex types whose pipelines build with the program's renderer, a bit each
+	u32 VertexTypes = 0;
+	//! Whether the driver made it, at its first material
+	bool Made = false;
+};
+
+
+//! Chains each constant of a program to the next one of the same name
+template <class TUniform>
+void linkUniforms(core::array<TUniform>& uniforms)
+{
+	for (u32 i = 0; i < uniforms.size(); ++i)
+		for (u32 j = i + 1; j < uniforms.size(); ++j)
+			if (uniforms[j].Name == uniforms[i].Name)
+			{
+				uniforms[i].Next = (s32)j;
+				break;
+			}
+}
+
+
 //! A game program's renderer; the driver's own class keeps and sends the constant values
 template <class TDriver, class TProgram>
 class CDriverShaderRenderer : public IMaterialRenderer, public IMaterialRendererServices
@@ -1274,6 +1301,9 @@ public:
 
 	//! What the game asked to draw with when the program will not
 	E_MATERIAL_TYPE baseMaterial() const { return BaseMaterial; }
+
+	//! Builds the pipeline of a vertex type while the game loads
+	virtual void prebuild(E_VERTEX_TYPE vType) {}
 
 protected:
 	bool setConstant(s32 index, const f32* floats, int count)
@@ -1747,6 +1777,28 @@ public:
 		}
 	}
 
+	bool addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
+			const void* fragmentProgram, u32 fragmentSize, u32 vertexTypes) IRR_OVERRIDE
+	{
+		if (!name || !vertexProgram || !fragmentProgram || !vertexSize || !fragmentSize)
+			return false;
+
+		//! A name registered again keeps its first program
+		for (u32 i = 0; i < Programs.size(); ++i)
+			if (Programs[i]->Name == name)
+				return true;
+
+		const c8* vertex = (const c8*)vertexProgram;
+		const c8* fragment = (const c8*)fragmentProgram;
+		TProgram* program = new TProgram();
+		program->Name = name;
+		program->VertexStage.assign(vertex, strnlen(vertex, vertexSize));
+		program->FragmentStage.assign(fragment, strnlen(fragment, fragmentSize));
+		program->VertexTypes = vertexTypes;
+		Programs.push_back(program);
+		return true;
+	}
+
 	void setPrecompiledConstant(u32 id, bool value) IRR_OVERRIDE { setGameConstant(id, value, 0); }
 
 	void setPrecompiledConstant(u32 id, f32 value) IRR_OVERRIDE
@@ -1818,9 +1870,18 @@ public:
 			os::Printer::log("No program was built for the shader", wanted.c_str(), ELL_ERROR);
 			return -1;
 		}
+		TProgram* program = Programs[index];
+		if (!program->Made && !(program->Made = makeProgram(program)))
+		{
+			os::Printer::log("Could not make the program", wanted.c_str(), ELL_ERROR);
+			return -1;
+		}
 		os::Printer::log("Shader material built from the program", wanted.c_str(), ELL_INFORMATION);
 
 		TRenderer* renderer = newShaderRenderer(index, callback, baseMaterial, userData);
+		for (u32 t = 0; t <= (u32)EVT_STANDARD_PACKED; ++t)
+			if (program->VertexTypes >> t & 1)
+				renderer->prebuild((E_VERTEX_TYPE)t);
 		const s32 type = addMaterialRenderer(renderer);
 		renderer->drop();
 		if (type < 0)
@@ -1945,12 +2006,34 @@ protected:
 		drawLink(link, bound);
 	}
 
+	//! Makes a program's stages from the functions of the library it names; false if the program
+	//! cannot draw or the driver takes none
+	virtual bool makeProgram(TProgram* program)
+	{
+		return false;
+	}
+
 	//! A renderer for the program at index
 	virtual TRenderer* newShaderRenderer(u32 index, IShaderConstantSetCallBack* callback,
 			E_MATERIAL_TYPE base, s32 userData) = 0;
 
 	//! Sets a constant of the precompiled programs by its 4 bytes and type: 0 bool, 1 float, 2 int
-	virtual void setGameConstant(u32 id, u32 bits, u32 type) = 0;
+	void setGameConstant(u32 id, u32 bits, u32 type)
+	{
+		if (id < 16)
+			return;
+		const u32 index = id - 16;
+		if (index < GameConstants.size() && GameConstants[index].Bits == bits &&
+				GameConstants[index].Type == type)
+			return;
+		while (GameConstants.size() <= index)
+			GameConstants.push_back({ 0, 0 });
+		GameConstants[index] = { bits, type };
+		gameConstantsChanged();
+	}
+
+	//! The programs take the new values of GameConstants from their next use
+	virtual void gameConstantsChanged() = 0;
 
 	//! Sets the viewport of the pass under way, leaving ViewPort as is
 	virtual void applyViewPort(const core::rect<s32>& area) = 0;
@@ -2108,6 +2191,13 @@ protected:
 	core::array<TProgram*> Programs;
 	core::array<TRenderer*> ShaderMaterials;
 	TRenderer* ShaderRenderer = nullptr;
+	//! The precompiled programs' constants from id 16, as setGameConstant takes them
+	struct SGameConstant
+	{
+		u32 Bits;
+		u32 Type;
+	};
+	std::vector<SGameConstant> GameConstants;
 	//! Lines for 1 draw and their kind, 1 for triangles; draw3DLine holds them while HoldLines
 	std::vector<S3DVertex> LineBatch;
 	u32 LineBatchKind = 0;

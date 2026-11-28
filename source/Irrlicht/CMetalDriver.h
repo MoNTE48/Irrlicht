@@ -71,8 +71,8 @@ public:
 	E_DRIVER_TYPE getDriverType() const IRR_OVERRIDE { return EDT_METAL; }
 	core::dimension2du getMaxTextureSize() const IRR_OVERRIDE;
 
-	bool addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
-			const void* fragmentProgram, u32 fragmentSize) IRR_OVERRIDE;
+	bool makeProgram(SMetalShaderProgram* program) IRR_OVERRIDE;
+	bool addPrecompiledShaderLibrary(const void* data, u32 size) IRR_OVERRIDE;
 
 	//! The driver's Metal objects
 	struct SImpl;
@@ -90,7 +90,7 @@ protected:
 private:
 	bool genericDriverInit(const SIrrlichtCreationParameters& params, CIrrDeviceSDL* device);
 
-	void setGameConstant(u32 id, u32 bits, u32 type) IRR_OVERRIDE;
+	void gameConstantsChanged() IRR_OVERRIDE;
 
 	//! Opens the command buffer and encoder, taking a drawable if needed; the pass starts with its
 	//! depth cleared

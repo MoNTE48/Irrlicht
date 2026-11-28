@@ -76,8 +76,7 @@ public:
 
 	bool addPrecompiledShaderLibrary(const void* data, u32 size) IRR_OVERRIDE;
 
-	bool addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
-			const void* fragmentProgram, u32 fragmentSize) IRR_OVERRIDE;
+	bool makeProgram(SVulkanShaderProgram* program) IRR_OVERRIDE;
 
 	struct SImpl;
 
@@ -94,7 +93,7 @@ protected:
 private:
 	bool genericDriverInit();
 
-	void setGameConstant(u32 id, u32 bits, u32 type) IRR_OVERRIDE;
+	void gameConstantsChanged() IRR_OVERRIDE;
 
 	//! Takes the frame's swapchain image, false without one
 	bool acquireImage();

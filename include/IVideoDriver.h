@@ -1453,11 +1453,16 @@ namespace video
 		virtual IGPUProgrammingServices* getGPUProgrammingServices() =0;
 
 		//! Adds a precompiled program for sources whose first line is "//SHADER:<name>", false if
-		//! not added. Metal takes the MSL of the two stages, Vulkan their names in its library
+		//! not added; the driver makes it at its first material. Its two stages name functions of
+		//! the shader library loaded below. vertexTypes has a bit (1 << E_VERTEX_TYPE) for each
+		//! type the program draws, whose pipelines build with that material, the others at their
+		//! first use
 		virtual bool addPrecompiledShader(const c8* name, const void* vertexProgram,
-				u32 vertexSize, const void* fragmentProgram, u32 fragmentSize) =0;
+				u32 vertexSize, const void* fragmentProgram, u32 fragmentSize,
+				u32 vertexTypes = 0) =0;
 
-		//! Loads the shader library of the precompiled programs, false if not loaded; Vulkan only
+		//! Loads the shader library of the precompiled programs, false if not loaded; they then
+		//! name its functions
 		virtual bool addPrecompiledShaderLibrary(const void* data, u32 size) =0;
 
 		//! Sets the bool specialization constant id, 16 and up, of the precompiled programs; a

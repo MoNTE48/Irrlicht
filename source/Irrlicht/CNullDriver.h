@@ -529,7 +529,7 @@ namespace video
 
 		//! No display pacing and no precompiled programs, unless the driver has them
 		bool paceWithDisplay(f32) IRR_OVERRIDE { return false; }
-		bool addPrecompiledShader(const c8*, const void*, u32, const void*, u32)
+		bool addPrecompiledShader(const c8*, const void*, u32, const void*, u32, u32)
 				IRR_OVERRIDE { return false; }
 		bool addPrecompiledShaderLibrary(const void*, u32) IRR_OVERRIDE { return false; }
 		void setPrecompiledConstant(u32, bool) IRR_OVERRIDE {}

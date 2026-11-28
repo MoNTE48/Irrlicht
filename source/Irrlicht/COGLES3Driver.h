@@ -694,7 +694,7 @@ namespace video
 		//! No prebuilt programs: the game's GLSL is compiled here
 		COGLES3MaterialRenderer* newShaderRenderer(u32, IShaderConstantSetCallBack*,
 			E_MATERIAL_TYPE, s32) IRR_OVERRIDE { return nullptr; }
-		void setGameConstant(u32, u32, u32) IRR_OVERRIDE {}
+		void gameConstantsChanged() IRR_OVERRIDE {}
 
 		virtual ITexture* createDeviceDependentTexture(const io::path& name, IImage* image) IRR_OVERRIDE;
 

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -62,10 +63,6 @@ static constexpr u32 METAL_STAGE_ALIGNMENT = 4;
 static constexpr u32 METAL_VERTEX_INDEX = 30;
 static constexpr u32 METAL_UNIFORM_INDEX = 28;
 static constexpr u32 METAL_FOG_INDEX = 29;
-
-//! The driver's stages as MSL in its shader folder: fixed vertex, fixed fragment, depth clear
-static const c8* const METAL_DRIVER_STAGES[3] = { "vs_fixed3d.metal", "fs_fixed3d.metal",
-		"vs_depth_ndc.metal" };
 
 #if defined(_IRR_OSX_PLATFORM_)
 //! Frames a paused display link lives on before it is invalidated: invalidating under a callback
@@ -1016,11 +1013,10 @@ struct SMetalUniform
 
 //! What the compiler's queue builds; outlives a wait given up on, which the compiler may still
 //! answer
-template <typename T>
 struct SMetalBuilt
 {
 	dispatch_semaphore_t Done = dispatch_semaphore_create(0);
-	T* Result = nullptr;
+	MTL::RenderPipelineState* Result = nullptr;
 	MTL::RenderPipelineReflection* Reflection = nullptr;
 	NS::Error* Error = nullptr;
 	//! Whether the main thread saw it done
@@ -1037,18 +1033,13 @@ struct SMetalBuilt
 		dispatch_release(Done);
 	}
 };
-//! A stage's library, built from its MSL
-using SMetalStage = SMetalBuilt<MTL::Library>;
 
 
-struct SMetalShaderProgram
+struct SMetalShaderProgram : SDriverProgram
 {
-	core::stringc Name;
-	//! Taken from the stages at first use
+	//! Taken from the game's library at first use
 	NS::SharedPtr<MTL::Function> Vertex;
 	NS::SharedPtr<MTL::Function> Fragment;
-	std::shared_ptr<SMetalStage> VertexStage;
-	std::shared_ptr<SMetalStage> FragmentStage;
 	core::array<SMetalUniform> Uniforms;
 	u32 ValueBytes = 0;
 	//! Whether Uniforms were filled by reflection
@@ -1065,21 +1056,18 @@ struct CMetalDriver::SImpl : SDriverFrames
 	NS::SharedPtr<MTL::CommandQueue> Queue;
 	NS::SharedPtr<CA::MetalLayer> Layer;
 
-	std::shared_ptr<SMetalStage> DriverStages[3];
-	//! Stages by their source, each built once
-	std::unordered_map<std::string, std::shared_ptr<SMetalStage>> Stages;
+	//! The driver's stages: fixed vertex and fragment, depth clear
+	NS::SharedPtr<MTL::Library> DriverLibrary;
+	//! The game's programs as one library the build made
+	NS::SharedPtr<MTL::Library> GameLibrary;
+	//! Its functions specialized with the game's constants, by name, shared by the programs
+	std::map<std::string, NS::SharedPtr<MTL::Function>> GameFunctions;
 	//! Vertex layouts of the driver's and the game's programs
 	NS::SharedPtr<MTL::VertexDescriptor> Layouts[EVT_STANDARD_PACKED + 1];
 
 	//! By target format, colour mask, blend, vType, alphaSource, texture and alpha test
 	std::unordered_map<u64, NS::SharedPtr<MTL::RenderPipelineState>> Pipelines;
-	//! The game's function constants of the precompiled programs, from 16, and their values
-	struct SGameConstant
-	{
-		u32 Bits;
-		u32 Type;
-	};
-	core::array<SGameConstant> GameConstants;
+	//! The values of the game's function constants of the precompiled programs
 	NS::SharedPtr<MTL::FunctionConstantValues> GameConstantValues;
 	//! Colour format of the open pass
 	MTL::PixelFormat TargetFormat = MTL::PixelFormatBGRA8Unorm;
@@ -1217,13 +1205,11 @@ struct CMetalDriver::SImpl : SDriverFrames
 	std::atomic<u32> GpuFailedAt{0};
 	//! Waits for a frame slot that ran out in a row; 2 take the device as lost
 	u32 SlotTimeouts = 0;
-	//! Pipelines and stages built and mesh bytes copied, in all and at each of the last frames;
+	//! Pipelines built and mesh bytes copied, in all and at each of the last frames;
 	//! of the copied bytes, those of buffers copied again and those moved between pools
 	u32 PipelinesMade = 0;
-	u32 StagesBuilt = 0;
 	u64 Copied = 0;
 	u32 PipelinesAt[DRIVER_RECENT_FRAMES] = {};
-	u32 StagesAt[DRIVER_RECENT_FRAMES] = {};
 	u64 CopiedAt[DRIVER_RECENT_FRAMES] = {};
 	u64 AgainAt[DRIVER_RECENT_FRAMES] = {};
 	u64 MovedAt[DRIVER_RECENT_FRAMES] = {};
@@ -1382,12 +1368,11 @@ static std::string lossReport(CMetalDriver::SImpl* impl)
 	for (const std::atomic<u32>& micros : impl->GpuMicrosAt)
 		longest = std::max(longest, micros.load(std::memory_order_relaxed));
 	char text[448];
-	snprintf(text, sizeof(text), ": %u of %u pipelines made, %u of %u stages built, %llu KB "
+	snprintf(text, sizeof(text), ": %u of %u pipelines made, %llu KB "
 			"copied, %llu KB of it again and %llu KB between pools; %u mesh buffers, %u pools of "
 			"%u MB, %u texture heaps; GPU up to %u ms in the last good frames, %u ms in the first "
 			"failed one; memory %u MB",
 			impl->PipelinesMade - impl->PipelinesAt[then], impl->PipelinesMade,
-			impl->StagesBuilt - impl->StagesAt[then], impl->StagesBuilt,
 			(unsigned long long)((impl->Copied - impl->CopiedAt[then]) >> 10),
 			(unsigned long long)((impl->Meshes.CopiedAgain - impl->AgainAt[then]) >> 10),
 			(unsigned long long)((impl->Meshes.Moved - impl->MovedAt[then]) >> 10),
@@ -1424,17 +1409,15 @@ static bool waitAwake(dispatch_semaphore_t done, int64_t seconds)
 
 //! Waits for a build METAL_PIPELINE_SECONDS at most; a compiler that never answers takes the
 //! device as lost
-template <typename T>
-static bool awaitBuilt(CMetalDriver::SImpl* impl, SMetalBuilt<T>& build, const c8* what)
+static bool awaitBuilt(CMetalDriver::SImpl* impl, SMetalBuilt& build, const c8* what)
 {
 	if (build.Ready)
 		return true;
 	if (!waitAwake(build.Done, METAL_PIPELINE_SECONDS))
 	{
-		char at[96];
-		snprintf(at, sizeof(at), "%s its compiler did not build in %lld s", what,
-				(long long)METAL_PIPELINE_SECONDS);
-		loseDevice(impl, at);
+		const std::string at = std::string(what) + " its compiler did not build in " +
+				std::to_string(METAL_PIPELINE_SECONDS) + " s";
+		loseDevice(impl, at.c_str());
 		return false;
 	}
 	build.Ready = true;
@@ -1464,14 +1447,14 @@ static void refuseSlot(CMetalDriver::SImpl* impl, const void* slot, core::string
 //! Builds a pipeline on the compiler's queue and waits for it; error and reflection come
 //! autoreleased
 static NS::SharedPtr<MTL::RenderPipelineState> newPipeline(CMetalDriver::SImpl* impl,
-		const MTL::RenderPipelineDescriptor* desc, NS::Error** error,
+		MTL::RenderPipelineDescriptor* desc, NS::Error** error,
 		MTL::RenderPipelineReflection** reflection = nullptr)
 {
 	*error = nullptr;
 	if (impl->Lost)
 		return {};
 
-	const auto build = std::make_shared<SMetalBuilt<MTL::RenderPipelineState>>();
+	const auto build = std::make_shared<SMetalBuilt>();
 	impl->Device->newRenderPipelineState(desc, reflection ? MTL::PipelineOptionBindingInfo :
 			MTL::PipelineOptionNone, [build](MTL::RenderPipelineState* state,
 			MTL::RenderPipelineReflection* reflected, NS::Error* failure)
@@ -1495,63 +1478,45 @@ static NS::SharedPtr<MTL::RenderPipelineState> newPipeline(CMetalDriver::SImpl* 
 }
 
 
-//! Starts building a stage from its MSL, once per source
-static std::shared_ptr<SMetalStage> buildStage(CMetalDriver::SImpl* impl, const std::string& source)
-{
-	std::shared_ptr<SMetalStage>& stage = impl->Stages[source];
-	if (stage)
-		return stage;
-
-	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
-	stage = std::make_shared<SMetalStage>();
-	++impl->StagesBuilt;
-	const NS::SharedPtr<MTL::CompileOptions> options = NS::TransferPtr(
-			MTL::CompileOptions::alloc()->init());
-	options->setLanguageVersion(MTL::LanguageVersion2_1);
-	const std::shared_ptr<SMetalStage> build = stage;
-	impl->Device->newLibrary(NS::String::string(source.c_str(), NS::UTF8StringEncoding),
-			options.get(), [build](MTL::Library* library, NS::Error* error)
-	{
-		build->Result = library ? library->retain() : nullptr;
-		build->Error = error ? error->retain() : nullptr;
-		dispatch_semaphore_signal(build->Done);
-	});
-	return stage;
-}
-
-
-//! The entry function of a stage, once its library is built
-static NS::SharedPtr<MTL::Function> stageFunction(CMetalDriver::SImpl* impl, SMetalStage* stage,
-		MTL::FunctionConstantValues* constants, NS::Error** error)
+//! The function of a library named, specialized by the constants given
+static NS::SharedPtr<MTL::Function> stageFunction(CMetalDriver::SImpl* impl, MTL::Library* library,
+		MTL::FunctionConstantValues* constants, NS::Error** error, const std::string& name)
 {
 	*error = nullptr;
-	if (!stage || impl->Lost || !awaitBuilt(impl, *stage, "a shader library"))
+	if (!library || impl->Lost)
 		return {};
-	if (!stage->Result)
-	{
-		*error = stage->Error;
-		return {};
-	}
-
-	const NS::Array* names = stage->Result->functionNames();
-	if (!names || !names->count())
-		return {};
-	const NS::String* name = static_cast<const NS::String*>(names->object(0));
-	return NS::TransferPtr(constants ? stage->Result->newFunction(name, constants, error) :
-			stage->Result->newFunction(name));
+	const NS::String* named = NS::String::string(name.c_str(), NS::UTF8StringEncoding);
+	return NS::TransferPtr(constants ? library->newFunction(named, constants, error) :
+			library->newFunction(named));
 }
 
 
-static std::shared_ptr<SMetalStage> openDriverStage(CMetalDriver::SImpl* impl, io::IFileSystem* fs,
-		const io::path& folder, const c8* name)
+//! A library the build made, from its bytes
+static NS::SharedPtr<MTL::Library> libraryFrom(CMetalDriver::SImpl* impl, const void* data,
+		u32 size)
 {
-	core::array<c8> bytes;
-	if (!readWhole(fs, folder + name, bytes))
-	{
-		os::Printer::log("Could not read the Metal stage", (folder + name).c_str(), ELL_ERROR);
-		return {};
-	}
-	return buildStage(impl, std::string(bytes.const_pointer(), bytes.size()));
+	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
+	dispatch_data_t bytes = dispatch_data_create(data, size, nullptr,
+			DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+	NS::Error* error = nullptr;
+	MTL::Library* library = impl->Device->newLibrary(bytes, &error);
+	dispatch_release(bytes);
+	if (!library)
+		os::Printer::log("Could not open a Metal shader library", error ?
+				error->localizedDescription()->utf8String() : "", ELL_ERROR);
+	return NS::TransferPtr(library);
+}
+
+
+//! A function of the game's library, specialized once for all the programs that share it
+static NS::SharedPtr<MTL::Function> gameFunction(CMetalDriver::SImpl* impl, const std::string& name,
+		NS::Error** error)
+{
+	NS::SharedPtr<MTL::Function>& function = impl->GameFunctions[name];
+	if (!function)
+		function = stageFunction(impl, impl->GameLibrary.get(), impl->GameConstantValues.get(),
+				error, name);
+	return function;
 }
 
 
@@ -1578,10 +1543,11 @@ static MTL::RenderPipelineState* pipelineFor(CMetalDriver::SImpl* impl, bool tex
 
 	NS::Error* failure = nullptr;
 	const NS::SharedPtr<MTL::Function> fragment = stageFunction(impl,
-			impl->DriverStages[1].get(), constants.get(), &failure);
+			impl->DriverLibrary.get(), constants.get(), &failure, "fs_fixed3d");
 	NS::SharedPtr<MTL::Function> vertex;
 	if (fragment)
-		vertex = stageFunction(impl, impl->DriverStages[0].get(), constants.get(), &failure);
+		vertex = stageFunction(impl, impl->DriverLibrary.get(), constants.get(), &failure,
+				"vs_fixed3d");
 	if (vertex)
 	{
 		const NS::SharedPtr<MTL::RenderPipelineDescriptor> desc = describePipeline(vertex.get(),
@@ -1734,11 +1700,16 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 #endif
 
 	NS::Error* error = nullptr;
-	//! The driver's stages build while the rest starts
-	for (u32 s = 0; s < 3; ++s)
-		if (!(Impl->DriverStages[s] = openDriverStage(Impl, FileSystem, params.OGLES2ShaderPath,
-				METAL_DRIVER_STAGES[s])))
-			return false;
+	//! The driver's stages, from the library the build made
+	const io::path stages = params.OGLES2ShaderPath + "CMetalDriver.metallib";
+	core::array<c8> bytes;
+	if (!readWhole(FileSystem, stages, bytes))
+	{
+		os::Printer::log("Could not read the Metal driver's library", stages.c_str(), ELL_ERROR);
+		return false;
+	}
+	if (!(Impl->DriverLibrary = libraryFrom(Impl, bytes.const_pointer(), bytes.size())))
+		return false;
 
 	//! Attribute offsets per vertex type; missing ones alias others
 	static const struct { MTL::VertexFormat Format; u32 Offset[EVT_TANGENTS +
@@ -1805,6 +1776,7 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	//! Prebuilds the 2D, cut and blended pipelines
 	pipelineFor(Impl, true, false, 0, EVT_STANDARD);
 	pipelineFor(Impl, true, false, DRIVER_BLEND_ALPHA, EVT_STANDARD);
+	pipelineFor(Impl, true, false, DRIVER_BLEND_ALPHA, EVT_STANDARD, 2);
 	pipelineFor(Impl, false, false, DRIVER_BLEND_ALPHA, EVT_STANDARD);
 	pipelineFor(Impl, true, true, 0, EVT_STANDARD, 1);
 	pipelineFor(Impl, true, true, DRIVER_BLEND_ALPHA, EVT_STANDARD, 1);
@@ -1822,10 +1794,10 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 		}
 
 	const NS::SharedPtr<MTL::Function> depthVertex = stageFunction(Impl,
-			Impl->DriverStages[2].get(), nullptr, &error);
+			Impl->DriverLibrary.get(), nullptr, &error, "vs_depth_ndc");
 	//! HD 4000 on macOS 10.15 writes no depth for a pipeline without a fragment function
 	const NS::SharedPtr<MTL::Function> depthFragment = depthVertex ? stageFunction(Impl,
-			buildStage(Impl, "fragment void fs_depth_ndc() {}").get(), nullptr, &error) :
+			Impl->DriverLibrary.get(), nullptr, &error, "fs_depth_ndc") :
 			NS::SharedPtr<MTL::Function>();
 	if (depthFragment)
 	{
@@ -1980,7 +1952,6 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 	trimHeaps(Impl);
 	Impl->startFrame();
 	Impl->PipelinesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->PipelinesMade;
-	Impl->StagesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->StagesBuilt;
 	Impl->CopiedAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->Copied;
 	Impl->AgainAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->Meshes.CopiedAgain;
 	Impl->MovedAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->Meshes.Moved;
@@ -2457,11 +2428,9 @@ public:
 		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
 		NS::Error* error = nullptr;
 		if (!Program->Vertex)
-			Program->Vertex = stageFunction(impl, Program->VertexStage.get(),
-					impl->GameConstantValues.get(), &error);
+			Program->Vertex = gameFunction(impl, Program->VertexStage, &error);
 		if (Program->Vertex && !Program->Fragment)
-			Program->Fragment = stageFunction(impl, Program->FragmentStage.get(),
-					impl->GameConstantValues.get(), &error);
+			Program->Fragment = gameFunction(impl, Program->FragmentStage, &error);
 		if (!Program->Vertex || !Program->Fragment)
 		{
 			refuseSlot(impl, &slot, programName(), error);
@@ -2480,6 +2449,8 @@ public:
 		return slot.get();
 	}
 
+	void prebuild(E_VERTEX_TYPE vType) IRR_OVERRIDE { pipelineFor(vType); }
+
 private:
 
 	void takeReflection(const MTL::RenderPipelineReflection* reflection)
@@ -2496,6 +2467,7 @@ private:
 			record(reflection->vertexArguments(), false);
 			record(reflection->fragmentArguments(), true);
 		}
+		linkUniforms(Program->Uniforms);
 		Program->Reflected = true;
 	}
 
@@ -2520,11 +2492,6 @@ private:
 					(u32)static_cast<const MTL::BufferBinding*>(binding)->bufferDataSize() : 0,
 					Program->ValueBytes, fragment, !buffer };
 			Program->ValueBytes += (u.Size + 15) & ~15u;
-
-			//! Chain it behind the last slot of the same name
-			for (u32 i = 0; i < Program->Uniforms.size(); ++i)
-				if (Program->Uniforms[i].Name == u.Name && Program->Uniforms[i].Next < 0)
-					Program->Uniforms[i].Next = (s32)Program->Uniforms.size();
 
 			Program->Uniforms.push_back(u);
 		}
@@ -2841,44 +2808,28 @@ void CMetalDriver::drawLines(const S3DVertex* vertices, u32 count, bool triangle
 }
 
 
-//! vertexProgram and fragmentProgram hold the stages' MSL, which builds now; the program takes
-//! its functions at first use
-bool CMetalDriver::addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
-		const void* fragmentProgram, u32 fragmentSize)
+//! The program takes its functions from the game's library at its first pipeline
+bool CMetalDriver::makeProgram(SMetalShaderProgram*)
 {
-	if (!name || !vertexProgram || !fragmentProgram || !vertexSize || !fragmentSize)
+	return Impl->GameLibrary.get() != nullptr;
+}
+
+
+//! The library of the game's programs the build made: they then name its functions
+bool CMetalDriver::addPrecompiledShaderLibrary(const void* data, u32 size)
+{
+	if (!data || !size)
 		return false;
-
-	//! A name registered again keeps its first program
-	for (u32 i = 0; i < Programs.size(); ++i)
-		if (Programs[i]->Name == name)
-			return true;
-
-	const c8* vertex = (const c8*)vertexProgram;
-	const c8* fragment = (const c8*)fragmentProgram;
-	SMetalShaderProgram* program = new SMetalShaderProgram();
-	program->Name = name;
-	program->VertexStage = buildStage(Impl, std::string(vertex, strnlen(vertex, vertexSize)));
-	program->FragmentStage = buildStage(Impl,
-			std::string(fragment, strnlen(fragment, fragmentSize)));
-	Programs.push_back(program);
-	return true;
+	Impl->GameLibrary = libraryFrom(Impl, data, size);
+	Impl->GameFunctions.clear();
+	return Impl->GameLibrary.get() != nullptr;
 }
 
 
 //! The functions skip the constants they do not declare, so one set serves every program
-void CMetalDriver::setGameConstant(u32 id, u32 bits, u32 type)
+void CMetalDriver::gameConstantsChanged()
 {
-	if (id < 16)
-		return;
-	core::array<SImpl::SGameConstant>& constants = Impl->GameConstants;
-	const u32 index = id - 16;
-	if (index < constants.size() && constants[index].Bits == bits &&
-			constants[index].Type == type)
-		return;
-	while (constants.size() <= index)
-		constants.push_back({ 0, 0 });
-	constants[index] = { bits, type };
+	const std::vector<SGameConstant>& constants = GameConstants;
 	Impl->GameConstantValues = NS::TransferPtr(MTL::FunctionConstantValues::alloc()->init());
 	for (u32 i = 0; i < constants.size(); ++i)
 	{
@@ -2891,6 +2842,7 @@ void CMetalDriver::setGameConstant(u32 id, u32 bits, u32 type)
 	}
 
 	//! The programs take their functions and pipelines anew at next use
+	Impl->GameFunctions.clear();
 	for (u32 i = 0; i < Programs.size(); ++i)
 	{
 		Programs[i]->Vertex = NS::SharedPtr<MTL::Function>();
@@ -2904,11 +2856,7 @@ void CMetalDriver::setGameConstant(u32 id, u32 bits, u32 type)
 CMetalShaderRenderer* CMetalDriver::newShaderRenderer(u32 index,
 		IShaderConstantSetCallBack* callback, E_MATERIAL_TYPE base, s32 userData)
 {
-	auto* renderer = new CMetalShaderRenderer(this, Programs[index], callback, base, userData);
-	//! Builds its pipelines while the game loads, for the static meshes too
-	renderer->pipelineFor(EVT_STANDARD);
-	renderer->pipelineFor(EVT_STANDARD_PACKED);
-	return renderer;
+	return new CMetalShaderRenderer(this, Programs[index], callback, base, userData);
 }
 
 

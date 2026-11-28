@@ -55,10 +55,9 @@ struct SOGLES3Uniform
 	s32 Next = -1;
 };
 
-struct SOGLES3Program
+//! GLES builds its own programs
+struct SOGLES3Program : SDriverProgram
 {
-	//! CDriverCommon finds prebuilt programs by name; GLES builds its own
-	core::stringc Name;
 	GLuint Object = 0;
 	std::vector<SOGLES3Uniform> Uniforms;
 };

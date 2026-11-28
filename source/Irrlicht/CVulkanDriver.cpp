@@ -253,9 +253,8 @@ struct SVulkanUniform
 
 
 //! Two stages from the game's library, with their constants
-struct SVulkanShaderProgram
+struct SVulkanShaderProgram : SDriverProgram
 {
-	core::stringc Name;
 	VkShaderModule Modules[2] = {};
 	core::array<SVulkanUniform> Uniforms;
 	//! Bytes of each block, none for a block the program lacks
@@ -535,7 +534,7 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	std::unordered_map<u64, VkPipeline> Pipelines;
 	u64 LastPipelineKey = UINT64_MAX;
 	VkPipeline LastPipeline = VK_NULL_HANDLE;
-	//! Specialization constants of the game's programs from id 16, as raw bits
+	//! The bits of the driver's GameConstants, as the pipelines take them
 	std::vector<u32> GameConstants;
 
 	//! A sampler per layer setting
@@ -2975,6 +2974,30 @@ bool CVulkanDriver::genericDriverInit()
 	//! The first block of each ring comes before any texture, so 2D always has room
 	impl->Ring.open();
 
+	//! The fixed stages compile once for each texture, alpha test and alpha source they take,
+	//! and Adreno compiles them again for a state built long after: 2D and the states the game
+	//! draws its built-in materials in build now, not at their first draw
+	const u32 triangles = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+	for (const auto& [topology, blend, textured, alphaTest, source, cull, compare, write] : {
+			std::tuple(triangles, DRIVER_BLEND_ALPHA, false, false, 0u, 0u,
+			(u32)ECFN_DISABLED, false),
+			{triangles, DRIVER_BLEND_ALPHA, true, false, 0u, 0u, (u32)ECFN_DISABLED, false},
+			{triangles, DRIVER_BLEND_ALPHA, true, false, 2u, 0u, (u32)ECFN_DISABLED, false},
+			{triangles, DRIVER_BLEND_ALPHA, false, true, 0u, 0u, (u32)ECFN_LESSEQUAL, false},
+			{triangles, DRIVER_BLEND_ALPHA, false, true, 0u, 2u, (u32)ECFN_LESSEQUAL, true},
+			{triangles, DRIVER_BLEND_ALPHA, true, true, 1u, 0u, (u32)ECFN_LESSEQUAL, false},
+			{triangles, DRIVER_BLEND_ALPHA, true, true, 1u, 2u, (u32)ECFN_DISABLED, false},
+			{triangles, 0u, true, true, 1u, 2u, (u32)ECFN_LESSEQUAL, true},
+			{triangles, 0u, false, false, 0u, 0u, (u32)ECFN_LESSEQUAL, true},
+			{(u32)VK_PRIMITIVE_TOPOLOGY_LINE_LIST, 0u, false, false, 0u, 0u,
+			(u32)ECFN_LESSEQUAL, true} })
+		pipelineFor(impl, nullptr, VULKAN_FIXED_PROGRAM, EVT_STANDARD, topology, blend,
+				textured, alphaTest, cull, compare, write, false, source);
+	if (impl->Clear.Modules[0] && impl->Clear.Modules[1])
+		pipelineFor(impl, &impl->Clear, VULKAN_CLEAR_PROGRAM, EVT_STANDARD,
+				VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, EBO_ADD << 16 | EBF_ONE << 8 | EBF_ONE, false,
+				false, 0, ECFN_ALWAYS, true, false);
+
 	ExposedData.OpenGLSDL.Window = SDLDevice->getWindow();
 
 	VkPhysicalDeviceDriverProperties driver = {};
@@ -3210,6 +3233,18 @@ public:
 
 		bindUniforms(impl, Placed);
 		return blocks == 2 || bindJoints(impl, Placed[2]);
+	}
+
+	//! The first pipeline of a program and vertex type compiles its stages, which takes Adreno
+	//! 15 to 40 ms: it builds while the game loads, other states of the material later in 1 ms
+	void prebuild(E_VERTEX_TYPE vType) IRR_OVERRIDE
+	{
+		SMaterial typical;
+		typical.MaterialType = BaseMaterial;
+		const u32 compare = driverDepthCompare(typical);
+		pipelineFor(Driver->Impl, Program, Key, vType, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+				Driver->blendState(BaseMaterial), false, false, 2, compare,
+				compare != (u32)ECFN_DISABLED && Driver->getWriteZBuffer(typical), false);
 	}
 
 private:
@@ -4161,18 +4196,13 @@ bool CVulkanDriver::addPrecompiledShaderLibrary(const void* data, u32 size)
 }
 
 
-bool CVulkanDriver::addPrecompiledShader(const c8* name, const void* vertexProgram, u32,
-		const void* fragmentProgram, u32)
+bool CVulkanDriver::makeProgram(SVulkanShaderProgram* program)
 {
 	SImpl* impl = Impl;
-	if (impl->Modules.empty() || !name || !vertexProgram || !fragmentProgram)
+	if (impl->Modules.empty())
 		return false;
 
-	//! vertexProgram and fragmentProgram name stages in the library
-	const std::string stages[2] = { (const c8*)vertexProgram, (const c8*)fragmentProgram };
-	SVulkanShaderProgram* program = new SVulkanShaderProgram();
-	program->Name = name;
-
+	const std::string stages[2] = { program->VertexStage, program->FragmentStage };
 	u32 textures[2] = {};
 	bool built = true;
 	for (u32 s = 0; s < 2 && built; ++s)
@@ -4200,42 +4230,37 @@ bool CVulkanDriver::addPrecompiledShader(const c8* name, const void* vertexProgr
 
 	if (!built)
 	{
-		os::Printer::log("The Vulkan shader library holds no usable stages for", name, ELL_ERROR);
-		delete program;
+		os::Printer::log("The Vulkan shader library holds no usable stages for",
+				program->Name.c_str(), ELL_ERROR);
 		return false;
 	}
 
-	for (u32 i = 0; i < program->Uniforms.size(); ++i)
-		for (u32 j = i + 1; j < program->Uniforms.size(); ++j)
-			if (program->Uniforms[j].Name == program->Uniforms[i].Name)
-			{
-				program->Uniforms[i].Next = (s32)j;
-				break;
-			}
-
-	Programs.push_back(program);
+	linkUniforms(program->Uniforms);
 	return true;
 }
 
 
-//! The game's constants live in the pipelines: a new value remakes them all
-void CVulkanDriver::setGameConstant(u32 id, u32 bits, u32)
+//! The game's constants live in the pipelines of its programs: a new value remakes them
+void CVulkanDriver::gameConstantsChanged()
 {
 	SImpl* impl = Impl;
-	if (id < 16)
-		return;
-	const u32 index = id - 16;
-	std::vector<u32>& constants = impl->GameConstants;
-	if (index < constants.size() && constants[index] == bits)
-		return;
-	if (constants.size() <= index)
-		constants.resize(index + 1, 0);
-	constants[index] = bits;
+	impl->GameConstants.resize(GameConstants.size());
+	for (u32 i = 0; i < GameConstants.size(); ++i)
+		impl->GameConstants[i] = GameConstants[i].Bits;
 	if (!impl->Device || !waitIdle(impl))
 		return;
-	for (const auto& [key, pipeline] : impl->Pipelines)
-		impl->Vk.vkDestroyPipeline(impl->Device, pipeline, nullptr);
-	impl->Pipelines.clear();
+	//! The driver's own pipelines read none of them
+	for (auto it = impl->Pipelines.begin(); it != impl->Pipelines.end();)
+	{
+		const u32 program = (u32)(it->first & 0xffff);
+		if (program == VULKAN_FIXED_PROGRAM || program == VULKAN_CLEAR_PROGRAM)
+		{
+			++it;
+			continue;
+		}
+		impl->Vk.vkDestroyPipeline(impl->Device, it->second, nullptr);
+		it = impl->Pipelines.erase(it);
+	}
 	impl->LastPipelineKey = UINT64_MAX;
 	impl->LastPipeline = VK_NULL_HANDLE;
 	impl->forgetBindings();
