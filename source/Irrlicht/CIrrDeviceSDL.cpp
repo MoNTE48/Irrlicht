@@ -252,6 +252,15 @@ static bool isPrimaryModifierPressed(SDL_Keymod mod)
 #endif
 }
 
+//! The character a key types with Shift, Caps Lock and AltGr, 0 for a key without one
+static wchar_t typedChar(const SDL_KeyboardEvent& key)
+{
+	const SDL_Keycode typed = SDL_GetKeyFromScancode(key.scancode,
+			key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS | SDL_KMOD_MODE), false);
+	return typed >= SDLK_SPACE && typed != SDLK_DELETE &&
+			!(typed & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK)) ? (wchar_t)typed : 0;
+}
+
 //! Driver types rendering into an SDL OpenGL context (ANGLE included).
 static bool usesOpenGLContext(video::E_DRIVER_TYPE driverType)
 {
@@ -1174,7 +1183,9 @@ bool CIrrDeviceSDL::run()
 		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP:
 			irrevent.EventType = irr::EET_KEY_INPUT_EVENT;
-			irrevent.KeyInput.Char = 0;
+			//! Text typed into a field comes as text input; outside one a key brings its
+			//! character, which keys bound to a character such as "/" match
+			irrevent.KeyInput.Char = SDL_TextInputActive(Window) ? 0 : typedChar(SDL_event.key);
 			irrevent.KeyInput.Key = (size_t)SDL_event.key.scancode < KeyMap.size() ?
 					KeyMap[SDL_event.key.scancode] : (EKEY_CODE)0;
 			irrevent.KeyInput.PressedDown = (SDL_event.type == SDL_EVENT_KEY_DOWN);
