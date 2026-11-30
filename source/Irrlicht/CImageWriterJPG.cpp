@@ -13,10 +13,10 @@
 
 #ifdef _IRR_COMPILE_WITH_LIBJPEG_
 #include <stdio.h> // required for jpeglib.h
+#include <setjmp.h>
 extern "C"
 {
 	#include <jpeglib.h>
-	#include <jerror.h>
 }
 
 
@@ -25,75 +25,36 @@ namespace irr
 namespace video
 {
 
-// The writer uses a 4k buffer and flushes to disk each time it's filled
-#define OUTPUT_BUF_SIZE 4096
-typedef struct
+// The size is unsigned long in libjpeg 8 and libjpeg-turbo, size_t since libjpeg 9
+template <typename T> struct MemDestSize;
+template <typename T> struct MemDestSize<void(j_compress_ptr, unsigned char**, T*)>
 {
-	struct jpeg_destination_mgr pub;/* public fields */
+	using type = T;
+};
 
-	io::IWriteFile* file;		/* target file */
-	JOCTET buffer[OUTPUT_BUF_SIZE];	/* image buffer */
-} mem_destination_mgr;
-
-
-typedef mem_destination_mgr * mem_dest_ptr;
-
-
-// init
-static void jpeg_init_destination(j_compress_ptr cinfo)
+// libjpeg has this struct's address since before setjmp, so the buffer and size it writes
+// here stay in memory and keep their values after longjmp
+struct irr_jpeg_write_mgr
 {
-	mem_dest_ptr dest = (mem_dest_ptr) cinfo->dest;
-	dest->pub.next_output_byte = dest->buffer;
-	dest->pub.free_in_buffer = OUTPUT_BUF_SIZE;
+	struct jpeg_error_mgr pub;
+	jmp_buf setjmp_buffer;
+	io::IWriteFile* file;
+	unsigned char* buffer;
+	MemDestSize<decltype(jpeg_mem_dest)>::type size;
+};
+
+// Returns to writeJPEGFile instead of the exit() of libjpeg
+static void error_exit(j_common_ptr cinfo)
+{
+	(*cinfo->err->output_message)(cinfo);
+	longjmp(((irr_jpeg_write_mgr*)cinfo->err)->setjmp_buffer, 1);
 }
 
-
-// flush to disk and reset buffer
-static boolean jpeg_empty_output_buffer(j_compress_ptr cinfo)
+static void output_message(j_common_ptr cinfo)
 {
-	mem_dest_ptr dest = (mem_dest_ptr) cinfo->dest;
-
-	// for now just exit upon file error
-	if (dest->file->write(dest->buffer, OUTPUT_BUF_SIZE) != OUTPUT_BUF_SIZE)
-		ERREXIT (cinfo, JERR_FILE_WRITE);
-
-	dest->pub.next_output_byte = dest->buffer;
-	dest->pub.free_in_buffer = OUTPUT_BUF_SIZE;
-
-	return TRUE;
-}
-
-
-static void jpeg_term_destination(j_compress_ptr cinfo)
-{
-	mem_dest_ptr dest = (mem_dest_ptr) cinfo->dest;
-	const size_t datacount = OUTPUT_BUF_SIZE - dest->pub.free_in_buffer;
-	// for now just exit upon file error
-	if (dest->file->write(dest->buffer, datacount) != datacount)
-		ERREXIT (cinfo, JERR_FILE_WRITE);
-}
-
-
-// set up buffer data
-static void jpeg_file_dest(j_compress_ptr cinfo, io::IWriteFile* file)
-{
-	if (cinfo->dest == NULL)
-	{ /* first time for this JPEG object? */
-		cinfo->dest = (struct jpeg_destination_mgr *)
-			(*cinfo->mem->alloc_small) ((j_common_ptr) cinfo,
-						JPOOL_PERMANENT,
-						sizeof(mem_destination_mgr));
-	}
-
-	mem_dest_ptr dest = (mem_dest_ptr) cinfo->dest;  /* for casting */
-
-	/* Initialize method pointers */
-	dest->pub.init_destination = jpeg_init_destination;
-	dest->pub.empty_output_buffer = jpeg_empty_output_buffer;
-	dest->pub.term_destination = jpeg_term_destination;
-
-	/* Initialize private member */
-	dest->file = file;
+	c8 message[JMSG_LENGTH_MAX];
+	(*cinfo->err->format_message)(cinfo, message);
+	os::Printer::log(message, ((irr_jpeg_write_mgr*)cinfo->err)->file->getFileName(), ELL_ERROR);
 }
 
 
@@ -128,11 +89,26 @@ static bool writeJPEGFile(io::IWriteFile* file, IImage* image, u32 quality)
 	const core::dimension2du dim = image->getDimension();
 
 	struct jpeg_compress_struct cinfo;
-	struct jpeg_error_mgr jerr;
-	cinfo.err = jpeg_std_error(&jerr);
+	struct irr_jpeg_write_mgr jerr;
+	cinfo.err = jpeg_std_error(&jerr.pub);
+	jerr.pub.error_exit = error_exit;
+	jerr.pub.output_message = output_message;
+	jerr.file = file;
+	jerr.buffer = 0;
+	jerr.size = 0;
+
+	if (setjmp(jerr.setjmp_buffer))
+	{
+		// A grown buffer reaches jerr.buffer only in term_destination, the old one is freed
+		if (jerr.buffer)
+			(*cinfo.dest->term_destination)(&cinfo);
+		jpeg_destroy_compress(&cinfo);
+		free(jerr.buffer);
+		return false;
+	}
 
 	jpeg_create_compress(&cinfo);
-	jpeg_file_dest(&cinfo, file);
+	jpeg_mem_dest(&cinfo, &jerr.buffer, &jerr.size);
 	cinfo.image_width = dim.Width;
 	cinfo.image_height = dim.Height;
 	cinfo.input_components = 3;
@@ -146,34 +122,30 @@ static bool writeJPEGFile(io::IWriteFile* file, IImage* image, u32 quality)
 	jpeg_set_quality(&cinfo, quality, TRUE);
 	jpeg_start_compress(&cinfo, TRUE);
 
-	u8 * dest = new u8[dim.Width*3];
+	// libjpeg frees the row itself, also on errors
+	JSAMPARRAY row = (*cinfo.mem->alloc_sarray)((j_common_ptr)&cinfo, JPOOL_IMAGE,
+			dim.Width * 3, 1);
 
-	if (dest)
+	const u32 pitch = image->getPitch();
+	u8* src = (u8*)image->getData();
+
+	while (cinfo.next_scanline < cinfo.image_height)
 	{
-		const u32 pitch = image->getPitch();
-		JSAMPROW row_pointer[1];      /* pointer to JSAMPLE row[s] */
-		row_pointer[0] = dest;
-
-		u8* src = (u8*)image->getData();
-
-		while (cinfo.next_scanline < cinfo.image_height)
-		{
-			// convert next line
-			format( src, dim.Width, dest );
-			src += pitch;
-			jpeg_write_scanlines(&cinfo, row_pointer, 1);
-		}
-
-		delete [] dest;
-
-		/* Step 6: Finish compression */
-		jpeg_finish_compress(&cinfo);
+		// convert next line
+		format( src, dim.Width, row[0] );
+		src += pitch;
+		jpeg_write_scanlines(&cinfo, row, 1);
 	}
+
+	/* Step 6: Finish compression */
+	jpeg_finish_compress(&cinfo);
 
 	/* Step 7: Destroy */
 	jpeg_destroy_compress(&cinfo);
 
-	return (dest != 0);
+	const bool written = file->write(jerr.buffer, jerr.size) == jerr.size;
+	free(jerr.buffer);
+	return written;
 }
 
 
@@ -194,6 +166,12 @@ namespace video
 //! Encodes through ImageIO from 32-bit pixels tagged sRGB
 static bool writeJPEGFile(io::IWriteFile* file, IImage* image, u32 quality)
 {
+	if (!CColorConverter::canConvertFormat(image->getColorFormat(), ECF_A8R8G8B8))
+	{
+		os::Printer::log("writeJPEGFile does not support image format",
+				ColorFormatNames[image->getColorFormat()], ELL_WARNING);
+		return false;
+	}
 	const core::dimension2du dim = image->getDimension();
 	IImage* pixels = new CImage(ECF_A8R8G8B8, dim);
 	image->copyTo(pixels);
@@ -201,7 +179,8 @@ static bool writeJPEGFile(io::IWriteFile* file, IImage* image, u32 quality)
 	CGDataProviderRef provider = CGDataProviderCreateWithData(0, pixels->getData(),
 			pixels->getImageDataSizeInBytes(), 0);
 	CGImageRef picture = CGImageCreate(dim.Width, dim.Height, 8, 32, pixels->getPitch(), space,
-			kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little, provider, 0, false, kCGRenderingIntentDefault);
+			kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little, provider, 0, false,
+			kCGRenderingIntentDefault);
 	CGDataProviderRelease(provider);
 	CGColorSpaceRelease(space);
 
@@ -214,12 +193,14 @@ static bool writeJPEGFile(io::IWriteFile* file, IImage* image, u32 quality)
 	CFRelease(number);
 
 	CFMutableDataRef bytes = CFDataCreateMutable(0, 0);
-	CGImageDestinationRef destination = CGImageDestinationCreateWithData(bytes, CFSTR("public.jpeg"), 1, 0);
+	CGImageDestinationRef destination =
+			CGImageDestinationCreateWithData(bytes, CFSTR("public.jpeg"), 1, 0);
 	bool written = false;
 	if (destination && picture)
 	{
 		CGImageDestinationAddImage(destination, picture, options);
-		const size_t size = CGImageDestinationFinalize(destination) ? (size_t)CFDataGetLength(bytes) : 0;
+		const size_t size =
+				CGImageDestinationFinalize(destination) ? (size_t)CFDataGetLength(bytes) : 0;
 		written = size && file->write(CFDataGetBytePtr(bytes), size) == size;
 	}
 	if (destination)
