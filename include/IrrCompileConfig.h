@@ -408,8 +408,8 @@ the engine will no longer read .jpeg images. */
 #endif
 
 //! Define _IRR_COMPILE_WITH_LIBPNG_ to enable compiling the engine using libpng.
-/** This enables the engine to read png images. If you comment this out,
-the engine will no longer read .png images. */
+/** This enables the engine to write png images; it reads them itself. If you comment this out,
+the engine will no longer write .png images. */
 #define _IRR_COMPILE_WITH_LIBPNG_
 #ifdef NO_IRR_COMPILE_WITH_LIBPNG_
 #undef _IRR_COMPILE_WITH_LIBPNG_
@@ -784,6 +784,10 @@ B3D, MS3D or X meshes */
 //! Android and iOS take no screenshots, the only images the game writes
 #if defined(_IRR_ANDROID_PLATFORM_) || defined(_IRR_IOS_PLATFORM_)
 #undef _IRR_COMPILE_WITH_JPG_WRITER_
+#undef _IRR_COMPILE_WITH_PNG_WRITER_
+#endif
+//! macOS is built without libpng and takes screenshots as JPEG
+#ifdef _IRR_OSX_PLATFORM_
 #undef _IRR_COMPILE_WITH_PNG_WRITER_
 #endif
 //! Define _IRR_COMPILE_WITH_PPM_WRITER_ if you want to write .ppm files
