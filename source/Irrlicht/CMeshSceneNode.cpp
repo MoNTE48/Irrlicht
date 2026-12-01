@@ -64,7 +64,8 @@ void CMeshSceneNode::OnRegisterSceneNode()
 		int transparentCount = 0;
 		int solidCount = 0;
 
-		if ( !(DebugDataVisible & scene::EDS_HALF_TRANSPARENCY) )
+		// A node out of view registers for no pass, so its materials are not looked at
+		if ( !(DebugDataVisible & scene::EDS_HALF_TRANSPARENCY) && !SceneManager->isCulled(this) )
 		{
 			// count transparent and solid materials in this scene node
 			const u32 numMaterials = ReadOnlyMaterials ? Mesh->getMeshBufferCount() : Materials.size();

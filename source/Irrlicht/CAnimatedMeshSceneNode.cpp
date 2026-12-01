@@ -162,7 +162,9 @@ void CAnimatedMeshSceneNode::OnRegisterSceneNode()
 		int solidCount = 0;
 
 		// count transparent and solid materials in this scene node
-		const u32 numMaterials = ReadOnlyMaterials ? Mesh->getMeshBufferCount() : Materials.size();
+		// A node out of view registers for no pass, so its materials are not looked at
+		const u32 numMaterials = SceneManager->isCulled(this) ? 0 :
+				(ReadOnlyMaterials ? Mesh->getMeshBufferCount() : Materials.size());
 		for (u32 i=0; i<numMaterials; ++i)
 		{
 			const video::SMaterial& material = ReadOnlyMaterials ? Mesh->getMeshBuffer(i)->getMaterial() : Materials[i];

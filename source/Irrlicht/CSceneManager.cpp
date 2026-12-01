@@ -1108,7 +1108,12 @@ bool CSceneManager::isCulled(const ISceneNode* node) const
 	{
 		core::aabbox3d<f32> tbox = node->getBoundingBox();
 		node->getAbsoluteTransformation().transformBoxEx(tbox);
-		result = !(tbox.intersectsWithBox(cam->getViewFrustum()->getBoundingBox() ));
+		const SViewFrustum* frust = cam->getViewFrustum();
+		result = !(tbox.intersectsWithBox(frust->getBoundingBox()));
+		// With a distant far plane the box round the pyramid holds nearly everything,
+		// so a box is out too when its corner deepest inside some plane is still outside it
+		for (u32 i = 0; i < SViewFrustum::VF_PLANE_COUNT && !result; ++i)
+			result = tbox.classifyPlaneRelation(frust->planes[i]) == core::ISREL3D_FRONT;
 	}
 
 	// can be seen by a bounding sphere
