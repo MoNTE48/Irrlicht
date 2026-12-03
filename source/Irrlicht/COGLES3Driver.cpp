@@ -715,9 +715,9 @@ COGLES3Driver::~COGLES3Driver()
 	bool COGLES3Driver::genericDriverInit(const core::dimension2d<u32>& screenSize,
 		bool stencilBuffer)
 	{
-		const GLubyte* version = glGetString(GL_VERSION);
+		const c8* version = (const c8*)glGetString(GL_VERSION);
 		if (version)
-			Name = (const char*)version;
+			Name.assign(version, version + strlen(version));
 		printVersion();
 
 		// print renderer information
@@ -817,11 +817,11 @@ COGLES3Driver::~COGLES3Driver()
 		const io::path paths[] = { OGLES2ShaderPath + vertexShaderName,
 			OGLES2ShaderPath + fragmentShaderName };
 		std::string* sources[] = { &vertexShaderData, &fragmentShaderData };
-		core::array<c8> bytes;
+		std::vector<c8> bytes;
 		for (u32 i = 0; i < 2; ++i)
 		{
 			if (readWhole(FileSystem, paths[i], bytes))
-				sources[i]->assign(bytes.const_pointer(), bytes.size());
+				sources[i]->assign(bytes.begin(), bytes.end());
 			else
 			{
 				sources[i]->clear();

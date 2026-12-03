@@ -234,7 +234,7 @@ struct SVulkanTextureWrite
 //! A program constant, read from its stage's SPIR-V
 struct SVulkanUniform
 {
-	core::stringc Name;
+	std::string Name;
 	//! Its block: 0 the vertex stage's, 1 the fragment stage's, 2 the vertex stage's named one
 	u32 Block = 0;
 	u32 Offset = 0;
@@ -256,7 +256,7 @@ struct SVulkanUniform
 struct SVulkanShaderProgram : SDriverProgram
 {
 	VkShaderModule Modules[2] = {};
-	core::array<SVulkanUniform> Uniforms;
+	std::vector<SVulkanUniform> Uniforms;
 	//! Bytes of each block, none for a block the program lacks
 	u32 BlockBytes[3] = {};
 	//! Locations the vertex stage reads, a bit each
@@ -405,7 +405,7 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 			{
 				const u64 key = ((u64)pointer.B << 32) | m;
 				//! A named block's array goes by the block's name, as Metal names it
-				SVulkanUniform u{ (named ? names[id] : memberNames[key]).c_str(), index,
+				SVulkanUniform u{ named ? names[id] : memberNames[key], index,
 						memberOffsets[key] };
 
 				u32 typeId = pointee.Members[m];
@@ -447,7 +447,7 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 		}
 		else
 		{
-			SVulkanUniform u{ names[id].c_str(), stage };
+			SVulkanUniform u{ names[id], stage };
 			u.Texture = true;
 			u.Binding = slot;
 			++textures;
@@ -2158,7 +2158,7 @@ static VkShaderModule moduleFrom(CVulkanDriver::SImpl* impl, const u32* words, s
 static VkShaderModule openDriverStage(CVulkanDriver::SImpl* impl, io::IFileSystem* fs,
 		const io::path& folder, const c8* name, u32* inputs = nullptr)
 {
-	core::array<c8> bytes;
+	std::vector<c8> bytes;
 	if (!readWhole(fs, folder + name, bytes) || bytes.size() % 4)
 	{
 		os::Printer::log("Could not read the Vulkan stage", (folder + name).c_str(), ELL_ERROR);
@@ -2166,7 +2166,7 @@ static VkShaderModule openDriverStage(CVulkanDriver::SImpl* impl, io::IFileSyste
 	}
 
 	std::vector<u32> words(bytes.size() / 4);
-	memcpy(words.data(), bytes.const_pointer(), bytes.size());
+	memcpy(words.data(), bytes.data(), bytes.size());
 	if (inputs)
 		*inputs = inputLocations(words.data(), words.size());
 	return moduleFrom(impl, words.data(), words.size());
@@ -2621,14 +2621,14 @@ bool CVulkanDriver::genericDriverInit()
 	}
 
 	//! A software device is skipped, leaving the game to OpenGL ES
-	core::stringc rejected;
+	std::string rejected;
 	for (u32 g = 0; g < count && !impl->Gpu; ++g)
 	{
 		VkPhysicalDeviceProperties properties;
 		impl->Vk.vkGetPhysicalDeviceProperties(gpus[g], &properties);
 		if (properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU)
 		{
-			rejected += core::stringc(rejected.size() ? ", " : "") + properties.deviceName +
+			rejected += std::string(rejected.size() ? ", " : "") + properties.deviceName +
 					" (software)";
 			continue;
 		}
@@ -2650,7 +2650,7 @@ bool CVulkanDriver::genericDriverInit()
 			}
 		}
 		if (!impl->Gpu)
-			rejected += core::stringc(rejected.size() ? ", " : "") + properties.deviceName +
+			rejected += std::string(rejected.size() ? ", " : "") + properties.deviceName +
 					" (no queue presents)";
 	}
 	if (!impl->Gpu)
@@ -2662,9 +2662,10 @@ bool CVulkanDriver::genericDriverInit()
 			os::Printer::log("No Vulkan device on this system", ELL_ERROR);
 		return false;
 	}
-	Name = L"Vulkan ";
-	Name += core::stringw(impl->Properties.deviceName);
-	os::Printer::log("Vulkan driver", core::stringc(Name.c_str()).c_str(), ELL_INFORMATION);
+	const c8* gpu = impl->Properties.deviceName;
+	Name = L"Vulkan " + std::wstring(gpu, gpu + strlen(gpu));
+	os::Printer::log("Vulkan driver", std::string(Name.begin(), Name.end()).c_str(),
+			ELL_INFORMATION);
 
 	impl->GpuTraits = driverGpuTraits(impl->Properties.deviceName);
 	impl->Meshes.SplitPositions = impl->isVendor(EVKV_ARM) && impl->GpuTraits.SplitPositions;

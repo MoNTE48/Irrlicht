@@ -34,14 +34,14 @@ namespace irr::video
 //! The widest line drawn, as wide as OpenGL goes
 static constexpr f32 DRIVER_MAX_LINE_WIDTH = 16.0f;
 
-inline bool readWhole(io::IFileSystem* fs, const io::path& path, core::array<c8>& out)
+inline bool readWhole(io::IFileSystem* fs, const io::path& path, std::vector<c8>& out)
 {
 	io::IReadFile* file = fs ? fs->createAndOpenFile(path) : nullptr;
 	if (!file)
 		return false;
 
-	out.set_used((u32)file->getSize());
-	const bool read = out.size() && file->read(out.pointer(), out.size()) == (size_t)out.size();
+	out.resize((size_t)file->getSize());
+	const bool read = out.size() && file->read(out.data(), out.size()) == out.size();
 	file->drop();
 	return read;
 }
@@ -1215,7 +1215,7 @@ private:
 //! What every driver keeps of a prebuilt program
 struct SDriverProgram
 {
-	core::stringc Name;
+	std::string Name;
 	//! The functions of the library that make its stages
 	std::string VertexStage, FragmentStage;
 	//! The vertex types whose pipelines build with the program's renderer, a bit each
@@ -1227,7 +1227,7 @@ struct SDriverProgram
 
 //! Chains each constant of a program to the next one of the same name
 template <class TUniform>
-void linkUniforms(core::array<TUniform>& uniforms)
+void linkUniforms(std::vector<TUniform>& uniforms)
 {
 	for (u32 i = 0; i < uniforms.size(); ++i)
 		for (u32 j = i + 1; j < uniforms.size(); ++j)
@@ -1297,7 +1297,7 @@ public:
 
 	IVideoDriver* getVideoDriver() IRR_OVERRIDE { return Driver; }
 
-	const core::stringc& programName() const { return Program->Name; }
+	const std::string& programName() const { return Program->Name; }
 
 	//! What the game asked to draw with when the program will not
 	E_MATERIAL_TYPE baseMaterial() const { return BaseMaterial; }
@@ -1345,7 +1345,7 @@ protected:
 		if (Layers.size() == Program->Uniforms.size())
 			return;
 		u32 layer = 0;
-		Layers.set_used(0);
+		Layers.clear();
 		for (u32 i = 0; i < Program->Uniforms.size(); ++i)
 			Layers.push_back(Program->Uniforms[i].Texture ? (s32)layer++ : -1);
 		LayersMoved = true;
@@ -1366,7 +1366,7 @@ protected:
 	E_MATERIAL_TYPE BaseMaterial = EMT_SOLID;
 	//! Texture layer each program constant reads, -1 for values, and whether one moved since last
 	//! gathered
-	core::array<s32> Layers;
+	std::vector<s32> Layers;
 	bool LayersMoved = true;
 };
 
@@ -1861,7 +1861,7 @@ public:
 		}
 
 		const c8* from = vertexShaderProgram + markerLength;
-		const core::stringc wanted(from, (u32)strcspn(from, "\r\n"));
+		const std::string wanted(from, strcspn(from, "\r\n"));
 		u32 index = 0;
 		while (index < Programs.size() && Programs[index]->Name != wanted)
 			++index;
@@ -2179,7 +2179,7 @@ protected:
 		return Material.BackfaceCulling ? 2 : (Material.FrontfaceCulling ? 1 : 0);
 	}
 
-	core::stringw Name;
+	std::wstring Name;
 	SMaterial Material;
 	//! False while the material culls both sides
 	bool MaterialVisible = true;
@@ -2188,8 +2188,8 @@ protected:
 	core::matrix4 ViewProjection;
 	bool ViewProjectionStale = true;
 	//! Prebuilt programs, the renderers of their materials by type, and the current material's
-	core::array<TProgram*> Programs;
-	core::array<TRenderer*> ShaderMaterials;
+	std::vector<TProgram*> Programs;
+	std::vector<TRenderer*> ShaderMaterials;
 	TRenderer* ShaderRenderer = nullptr;
 	//! The precompiled programs' constants from id 16, as setGameConstant takes them
 	struct SGameConstant

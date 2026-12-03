@@ -999,7 +999,7 @@ private:
 //! A program constant or texture, found by pipeline reflection
 struct SMetalUniform
 {
-	core::stringc Name;
+	std::string Name;
 	u32 Index = 0;
 	//! Bytes the function declares
 	u32 Size = 0;
@@ -1040,7 +1040,7 @@ struct SMetalShaderProgram : SDriverProgram
 	//! Taken from the game's library at first use
 	NS::SharedPtr<MTL::Function> Vertex;
 	NS::SharedPtr<MTL::Function> Fragment;
-	core::array<SMetalUniform> Uniforms;
+	std::vector<SMetalUniform> Uniforms;
 	u32 ValueBytes = 0;
 	//! Whether Uniforms were filled by reflection
 	bool Reflected = false;
@@ -1431,7 +1431,7 @@ static bool brokenSlot(CMetalDriver::SImpl* impl, const void* slot)
 }
 
 
-static void refuseSlot(CMetalDriver::SImpl* impl, const void* slot, core::stringc what,
+static void refuseSlot(CMetalDriver::SImpl* impl, const void* slot, std::string what,
 		NS::Error* error)
 {
 	impl->Broken.push_back(slot);
@@ -1702,13 +1702,13 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 	NS::Error* error = nullptr;
 	//! The driver's stages, from the library the build made
 	const io::path stages = params.OGLES2ShaderPath + "CMetalDriver.metallib";
-	core::array<c8> bytes;
+	std::vector<c8> bytes;
 	if (!readWhole(FileSystem, stages, bytes))
 	{
 		os::Printer::log("Could not read the Metal driver's library", stages.c_str(), ELL_ERROR);
 		return false;
 	}
-	if (!(Impl->DriverLibrary = libraryFrom(Impl, bytes.const_pointer(), bytes.size())))
+	if (!(Impl->DriverLibrary = libraryFrom(Impl, bytes.data(), (u32)bytes.size())))
 		return false;
 
 	//! Attribute offsets per vertex type; missing ones alias others
@@ -1814,13 +1814,14 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 
 	updateDepthBuffer();
 
-	Name = L"Metal ";
-	Name += core::stringw(Impl->Device->name()->utf8String());
+	const c8* gpu = Impl->Device->name()->utf8String();
+	Name = L"Metal " + std::wstring(gpu, gpu + strlen(gpu));
 
 	//! Exposes the SDL window to the game
 	ExposedData.OpenGLSDL.Window = device->getWindow();
 
-	os::Printer::log("Metal driver", core::stringc(Name.c_str()).c_str(), ELL_INFORMATION);
+	os::Printer::log("Metal driver", std::string(Name.begin(), Name.end()).c_str(),
+			ELL_INFORMATION);
 	return true;
 }
 
