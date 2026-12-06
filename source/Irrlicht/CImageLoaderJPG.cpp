@@ -169,8 +169,7 @@ static IImage* loadImageIO(io::IReadFile* file)
 	}
 
 	const core::dimension2du dim((u32)CGImageGetWidth(picture), (u32)CGImageGetHeight(picture));
-	//! The limits of libjpeg: 65500 a side and the 2 GB of IImage
-	if (dim.Width > 65500 || dim.Height > 65500 ||
+	if (!checkImageDimensions(dim.Width, dim.Height) ||
 			!IImage::checkDataSizeLimit(IImage::getDataSizeFromFormat(ECF_A8R8G8B8, dim.Width, dim.Height)))
 	{
 		os::Printer::log("Image dimensions too large in file", file->getFileName(), ELL_ERROR);
@@ -196,8 +195,11 @@ static IImage* loadImageIO(io::IReadFile* file)
 	std::unique_ptr<u8[]> grey;
 	if (!s)
 	{
+		// A scan ImageIO cannot decode draws nothing, so the pixels start black
 		if (mono)
-			grey.reset(new u8[dim.getArea()]);
+			grey.reset(new u8[dim.getArea()]());
+		else
+			image->fill(SColor(255, 0, 0, 0));
 		pitch = mono ? dim.Width : image->getPitch();
 		CGColorSpaceRef target = rgb || mono ? CGColorSpaceRetain(space) :
 				CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
