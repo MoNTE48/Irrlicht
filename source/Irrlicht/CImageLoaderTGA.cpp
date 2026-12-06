@@ -119,7 +119,8 @@ IImage* CImageLoaderTGA::loadImage(io::IReadFile* file) const
 	STGAHeader header;
 	u32 *palette = 0;
 
-	file->read(&header, sizeof(STGAHeader));
+	if (file->read(&header, sizeof(STGAHeader)) != sizeof(STGAHeader))
+		return 0;
 
 #ifdef __BIG_ENDIAN__
 	header.ColorMapLength = os::Byteswap::byteswap(header.ColorMapLength);
@@ -133,7 +134,9 @@ IImage* CImageLoaderTGA::loadImage(io::IReadFile* file) const
 		return 0;
 	}
 
-	if (!IImage::checkDataSizeLimit((size_t)header.ImageWidth* header.ImageHeight * (header.PixelDepth/8)))
+	// 8-bit pixels come out as up to 32 bits
+	if (!IImage::checkDataSizeLimit((size_t)header.ImageWidth * header.ImageHeight *
+			(header.PixelDepth == 8 ? 4 : header.PixelDepth / 8)))
 	{
 		os::Printer::log("Image dimensions too large in file", file->getFileName(), ELL_ERROR);
 		return 0;
@@ -146,8 +149,10 @@ IImage* CImageLoaderTGA::loadImage(io::IReadFile* file) const
 	if (header.ColorMapType)
 	{
 		// Create 32 bit palette
-		const irr::u16 paletteSize = core::max_((u16)256, header.ColorMapLength);	// ColorMapLength can lie, but so far we only use palette for 8-bit, so ensure it has 256 entries
-		palette = new u32[paletteSize];
+		const irr::u16 mapLength = header.ColorMapLength;
+		const irr::u16 paletteSize = core::max_((u16)256, mapLength);	// ColorMapLength can lie, but so far we only use palette for 8-bit, so ensure it has 256 entries
+		// Entry sizes not converted below and short reads leave the colours transparent
+		palette = new u32[paletteSize]();
 
 		if( paletteSize > header.ColorMapLength )
 		{
@@ -158,7 +163,7 @@ IImage* CImageLoaderTGA::loadImage(io::IReadFile* file) const
 		}
 
 		// read color map
-		u8 * colorMap = new u8[header.ColorMapEntrySize/8 * header.ColorMapLength];
+		u8 * colorMap = new u8[header.ColorMapEntrySize/8 * header.ColorMapLength]();
 		file->read(colorMap,header.ColorMapEntrySize/8 * header.ColorMapLength);
 
 		// convert to 32-bit palette
@@ -187,7 +192,7 @@ IImage* CImageLoaderTGA::loadImage(io::IReadFile* file) const
 		)
 	{
 		const s32 imageSize = header.ImageHeight * header.ImageWidth * (header.PixelDepth/8);
-		data = new u8[imageSize];
+		data = new u8[imageSize]();
 	  	file->read(data, imageSize);
 	}
 	else
@@ -221,7 +226,8 @@ IImage* CImageLoaderTGA::loadImage(io::IReadFile* file) const
 			}
 			else
 			{
-				switch ( header.ColorMapEntrySize )
+				// Without a palette the bytes are grey levels
+				switch ( palette ? header.ColorMapEntrySize : 0 )
 				{
 					case 16:
 						image = new CImage(ECF_A1R5G5B5, core::dimension2d<u32>(header.ImageWidth, header.ImageHeight));
