@@ -946,16 +946,16 @@ void CSkinnedMesh::checkForAnimation()
 				const u16 buffer_id=joint->Weights[j].buffer_id;
 				const u32 vertex_id=joint->Weights[j].vertex_id;
 
-				//check for invalid ids
+				//check for invalid ids; buffer 0 may have no vertex 0 to take them
 				if (buffer_id>=LocalBuffers.size())
 				{
 					os::Printer::log("Skinned Mesh: Weight buffer id too large", ELL_WARNING);
-					joint->Weights[j].buffer_id = joint->Weights[j].vertex_id =0;
+					joint->Weights.erase(j--);
 				}
 				else if (vertex_id>=LocalBuffers[buffer_id]->getVertexCount())
 				{
 					os::Printer::log("Skinned Mesh: Weight vertex id too large", ELL_WARNING);
-					joint->Weights[j].buffer_id = joint->Weights[j].vertex_id =0;
+					joint->Weights.erase(j--);
 				}
 			}
 		}

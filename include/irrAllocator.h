@@ -32,7 +32,8 @@ public:
 	//! Allocate memory for an array of objects
 	T* allocate(size_t cnt)
 	{
-		return (T*)internal_new(cnt* sizeof(T));
+		// A count too large for size_t asks for all memory and fails, not for a few wrapped bytes
+		return (T*)internal_new(cnt > (size_t)-1 / sizeof(T) ? (size_t)-1 : cnt* sizeof(T));
 	}
 
 	//! Deallocate memory for an array of objects
@@ -79,7 +80,8 @@ public:
 	//! Allocate memory for an array of objects
 	T* allocate(size_t cnt)
 	{
-		return (T*)operator new(cnt* sizeof(T));
+		// A count too large for size_t asks for all memory and fails, not for a few wrapped bytes
+		return (T*)operator new(cnt > (size_t)-1 / sizeof(T) ? (size_t)-1 : cnt* sizeof(T));
 	}
 
 	//! Deallocate memory for an array of objects

@@ -62,7 +62,7 @@ public:
 		u32 MaxSkinWeightsPerFace;
 		u32 BoneCount;
 
-		core::array<u16> IndexCountPerFace; // default 3, but could be more
+		core::array<u32> IndexCountPerFace; // default 3, but could be more
 
 		core::array<scene::SSkinMeshBuffer*> Buffers;
 
@@ -101,6 +101,8 @@ private:
 	bool parseDataObjectTransformationMatrix(core::matrix4 &mat);
 
 	bool parseDataObjectMesh(SXMesh &mesh);
+
+	bool dropLastMesh();
 
 	bool parseDataObjectSkinWeights(SXMesh &mesh);
 
@@ -167,6 +169,9 @@ private:
 	bool readRGB(video::SColor& color);
 	bool readRGBA(video::SColor& color);
 
+	//! No count read from the file can be larger
+	size_t bytesLeft() const { return End - P; }
+
 	ISceneManager* SceneManager;
 	io::IFileSystem* FileSystem;
 
@@ -181,6 +186,8 @@ private:
 	io::path FilePath;
 
 	CSkinnedMesh::SJoint *CurFrame;
+	//! The frames being read, outermost first
+	core::array<CSkinnedMesh::SJoint*> Frames;
 
 	core::array<SXMesh*> Meshes;
 
