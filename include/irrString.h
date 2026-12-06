@@ -631,8 +631,9 @@ public:
 	/** \param character: Character to append. */
 	string<T,TAlloc>& append(T character)
 	{
+		// Doubling keeps strings built one character at a time from copying all of it each time
 		if (used + 1 > allocated)
-			reallocate(used + 1);
+			reallocate(used * 2);
 
 		++used;
 

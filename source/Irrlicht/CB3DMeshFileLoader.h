@@ -16,6 +16,7 @@
 #include "CSkinnedMesh.h"
 #include "SB3DStructs.h"
 #include "IReadFile.h"
+#include <deque>
 
 namespace irr
 {
@@ -44,6 +45,7 @@ public:
 private:
 
 	bool load();
+	bool readChunkHeader();
 	bool readChunkNODE(CSkinnedMesh::SJoint* InJoint);
 	bool readChunkMESH(CSkinnedMesh::SJoint* InJoint);
 	bool readChunkVRTS(CSkinnedMesh::SJoint* InJoint);
@@ -62,7 +64,8 @@ private:
 	core::array<SB3dChunk> B3dStack;
 
 	core::array<SB3dMaterial> Materials;
-	core::array<SB3dTexture> Textures;
+	// Brushes point into it, so adding textures must not move them
+	std::deque<SB3dTexture> Textures;
 
 	core::array<s32> AnimatedVertices_VertexID;
 

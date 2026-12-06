@@ -125,7 +125,8 @@ CSkinnedMesh::~CSkinnedMesh()
 //! If the amount is 1, it is a static (=non animated) mesh.
 u32 CSkinnedMesh::getFrameCount() const
 {
-	return core::floor32(EndFrame+1.f);
+	// A key beyond the s32 range would overflow the count
+	return core::floor32(core::min_(EndFrame, 2147483520.f) + 1.f);
 }
 
 
