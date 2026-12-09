@@ -354,6 +354,8 @@ public:
 
 #elif (defined(IRR_COMPILE_GLES2_COMMON)	|| defined(IRR_COMPILE_GLES_COMMON))
 // TODO: on ES2 we can likely also work with glCopyTexImage2D instead of rendering which should be faster.
+				// 2D draws are queued: send the current target's ones before switching to ours
+				Driver->flush2D();
 				COpenGLCoreTexture* tmpTexture = new COpenGLCoreTexture("OGL_CORE_LOCK_TEXTURE", Size, ETT_2D, ColorFormat, Driver);
 
 				GLuint tmpFBO = 0;
@@ -375,6 +377,7 @@ public:
 				glClear(GL_COLOR_BUFFER_BIT);
 
 				Driver->draw2DImageQuad(this, layer, true);
+				Driver->flush2D();
 
 				IImage* tmpImage = Driver->createImage(ECF_A8R8G8B8, Size);
 				glReadPixels(0, 0, Size.Width, Size.Height, GL_RGBA, GL_UNSIGNED_BYTE, tmpImage->getData());
@@ -429,6 +432,10 @@ public:
 
 		if (!LockReadOnly)
 		{
+#ifdef IRR_COMPILE_GLES2_COMMON
+			//! 2D quads that wait to join draw with what the texture holds now, before it binds
+			Driver->flush2D();
+#endif
 			const COpenGLCoreTexture* prevTexture = Driver->getCacheHandler()->getTextureCache().get(0);
 			Driver->getCacheHandler()->getTextureCache().set(0, this);
 
@@ -449,6 +456,9 @@ public:
 		if (!HasMipMaps || LegacyAutoGenerateMipMaps || (Size.Width <= 1 && Size.Height <= 1))
 			return;
 
+#ifdef IRR_COMPILE_GLES2_COMMON
+		Driver->flush2D();
+#endif
 		const COpenGLCoreTexture* prevTexture = Driver->getCacheHandler()->getTextureCache().get(0);
 		Driver->getCacheHandler()->getTextureCache().set(0, this);
 

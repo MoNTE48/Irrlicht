@@ -3290,6 +3290,7 @@ private:
 bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, u8 clearStencil,
 		const SExposedVideoData& videoData, core::rect<s32>* sourceRect)
 {
+	flush2D();
 	SImpl* impl = Impl;
 	//! Closes a frame an exception left open
 	if (impl->Started)
@@ -3663,6 +3664,7 @@ static bool panelTurned(CVulkanDriver::SImpl* impl)
 
 bool CVulkanDriver::endScene()
 {
+	flush2D();
 	CNullDriver::endScene();
 
 	SImpl* impl = Impl;
@@ -3706,6 +3708,7 @@ bool CVulkanDriver::endScene()
 
 bool CVulkanDriver::submitScene()
 {
+	flush2D();
 	SImpl* impl = Impl;
 	if (!impl->Started || impl->Submitted)
 		return false;
@@ -3814,7 +3817,8 @@ IImage* CVulkanDriver::createScreenShot(video::ECOLOR_FORMAT format, video::E_RE
 	if (!createBuffer(impl, width * height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, staging))
 		return nullptr;
 
-	endEncoding(impl);
+	flush2D();
+	closePasses();
 	const VkCommandBuffer commands = impl->commands();
 	const VkImage frame = impl->Images[impl->ImageIndex];
 	transition(impl, commands, frame, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
@@ -4324,6 +4328,7 @@ static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 
 void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 {
+	flush2D();
 	SImpl* impl = Impl;
 	//! A pass not open yet starts with the clear
 	if (!impl->Encoding)
@@ -4435,6 +4440,7 @@ bool CVulkanDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SCol
 		return false;
 	}
 
+	flush2D();
 	leavePass();
 	CurrentRenderTarget = target;
 	CurrentRenderTargetSize = target ? target->getTexture()[0]->getSize() :

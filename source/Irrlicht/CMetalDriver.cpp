@@ -238,9 +238,11 @@ class CMetalTexture : public CDriverTexture
 public:
 	CMetalTexture(const io::path& name, IImage* image, MTL::CommandQueue* queue,
 			ECOLOR_FORMAT format, bool keepImage, bool fits, const u64* frames, const u64* commits,
-			SMetalMipmaps* mipmaps, std::vector<CMetalTexture*>* unmade, SMetalHeaps* heaps)
+			SMetalMipmaps* mipmaps, std::vector<CMetalTexture*>* unmade, SMetalHeaps* heaps,
+			CMetalDriver* driver)
 		: CDriverTexture(name, EDT_METAL, image, format, keepImage), Frames(frames),
-		Commits(commits), Mipmaps(mipmaps), Queue(queue), Unmade(unmade), Heaps(heaps)
+		Commits(commits), Mipmaps(mipmaps), Queue(queue), Unmade(unmade), Heaps(heaps),
+		Driver(driver)
 	{
 		HasMipMaps = Mipmaps && (Size.Width > 1 || Size.Height > 1);
 
@@ -430,7 +432,13 @@ private:
 		memcpy(into->getData(), staged->contents(), bytes);
 	}
 
-	void write(const IImage* pixels) IRR_OVERRIDE { upload(pixels->getData()); }
+	void write(const IImage* pixels) IRR_OVERRIDE
+	{
+		//! 2D quads that wait to join draw before the texture takes new pixels
+		if (Driver)
+			Driver->flush2D();
+		upload(pixels->getData());
+	}
 
 	bool make()
 	{
@@ -512,6 +520,8 @@ private:
 	std::vector<CMetalTexture*>* Unmade = nullptr;
 	//! The driver's texture heaps, none for a render target; the driver frees the empty ones
 	SMetalHeaps* Heaps = nullptr;
+	//! The driver of a texture from an image, none for others
+	CMetalDriver* Driver = nullptr;
 	//! False for a 32 bit float target on a GPU that can't filter it
 	bool Filterable = true;
 	//! More than one for an array
@@ -1903,6 +1913,7 @@ void CMetalDriver::OnBackground()
 bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, u8 clearStencil,
 		const SExposedVideoData& videoData, core::rect<s32>* sourceRect)
 {
+	flush2D();
 	//! Closes a frame an exception left open
 	if (Impl->Started)
 		endScene();
@@ -2123,6 +2134,7 @@ void CMetalDriver::leavePass()
 
 bool CMetalDriver::endScene()
 {
+	flush2D();
 	CNullDriver::endScene();
 	//! A screen nothing drew on still shows its clear
 	if (!CurrentRenderTarget && !Impl->Encoder && Impl->ScreenClear)
@@ -2922,6 +2934,7 @@ bool CMetalDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColo
 		return false;
 	}
 
+	flush2D();
 	leavePass();
 
 	CurrentRenderTarget = target;
@@ -2937,6 +2950,7 @@ bool CMetalDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColo
 
 void CMetalDriver::clearBuffers(u16 flag, SColor, f32 depth, u8)
 {
+	flush2D();
 	//! Mid-pass only the depth is cleared, in the current viewport
 	if (!(flag & ECBF_DEPTH))
 		return;
@@ -3052,7 +3066,8 @@ ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImag
 			getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY), fitsTexture(image->getDimension()),
 			&Impl->FrameCounter, &Impl->Commits,
 			getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) ? &Impl->Mipmaps : nullptr, &Impl->Unmade,
-			getTextureCreationFlag(ETCF_ARRAY_LAYER) ? &Impl->LayerHeaps : &Impl->TextureHeaps);
+			getTextureCreationFlag(ETCF_ARRAY_LAYER) ? &Impl->LayerHeaps : &Impl->TextureHeaps,
+			this);
 }
 
 

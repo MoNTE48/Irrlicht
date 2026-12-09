@@ -872,6 +872,7 @@ COGLES3Driver::~COGLES3Driver()
 	bool COGLES3Driver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 		u8 clearStencil, const SExposedVideoData& videoData, core::rect<s32>* sourceRect)
 	{
+		flush2D();
 		CNullDriver::beginScene(clearFlag, clearColor, clearDepth, clearStencil, videoData, sourceRect);
 
 #if defined(_IRR_COMPILE_WITH_SDL_DEVICE_) && defined(_IRR_ANDROID_PLATFORM_)
@@ -998,6 +999,7 @@ COGLES3Driver::~COGLES3Driver()
 
 	bool COGLES3Driver::endScene()
 	{
+		flush2D();
 		// Bindings last a frame, as on Vulkan and Metal: chunks pass to other meshes between frames
 		unbindDraws();
 		CNullDriver::endScene();
@@ -1272,6 +1274,7 @@ COGLES3Driver::~COGLES3Driver()
 	//! Draw hardware buffer
 	void COGLES3Driver::drawHardwareBuffer(SHWBufferLink *link)
 	{
+		flush2D();
 		if (!link)
 			return;
 
@@ -1590,6 +1593,7 @@ COGLES3Driver::~COGLES3Driver()
 
 	void COGLES3Driver::drawMeshBuffers(const scene::IMeshBuffer* const* buffers, u32 count)
 	{
+		flush2D();
 		if (!MeshBatches)
 		{
 			CNullDriver::drawMeshBuffers(buffers, count);
@@ -2216,6 +2220,7 @@ COGLES3Driver::~COGLES3Driver()
 	bool COGLES3Driver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColor clearColor,
 		f32 clearDepth, u8 clearStencil)
 	{
+		flush2D();
 		if (target && target->getDriverType() != EDT_OGLES2)
 		{
 			os::Printer::log("Fatal Error: Tried to set a render target not owned by OGLES2 driver.", ELL_ERROR);
@@ -2280,6 +2285,7 @@ COGLES3Driver::~COGLES3Driver()
 
 	void COGLES3Driver::clearBuffers(u16 flag, SColor color, f32 depth, u8 stencil)
 	{
+		flush2D();
 		GLbitfield mask = 0;
 		u8 colorMask = 0;
 		bool depthMask = false;
@@ -2339,6 +2345,7 @@ COGLES3Driver::~COGLES3Driver()
 	IImage* COGLES3Driver::createScreenShot(video::ECOLOR_FORMAT format,
 		video::E_RENDER_TARGET target)
 	{
+		flush2D();
 		if (target==video::ERT_MULTI_RENDER_TEXTURES || target==video::ERT_RENDER_TEXTURE || target==video::ERT_STEREO_BOTH_BUFFERS)
 			return nullptr;
 
@@ -2369,6 +2376,7 @@ COGLES3Driver::~COGLES3Driver()
 
 	void COGLES3Driver::removeTexture(ITexture* texture)
 	{
+		flush2D();
 		CacheHandler->getTextureCache().remove(texture);
 		CNullDriver::removeTexture(texture);
 	}

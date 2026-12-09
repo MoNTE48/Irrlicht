@@ -1590,7 +1590,7 @@ public:
 			quad += 4;
 		}
 
-		drawQuads2D(texture, BatchQuads.data(), (u32)(quad - BatchQuads.data()) / 4,
+		queueQuads2D(texture, BatchQuads.data(), (u32)(quad - BatchQuads.data()) / 4,
 				inside ? nullptr : &area, color.getAlpha() < 255, useAlphaChannelOfTexture);
 	}
 
@@ -1666,7 +1666,7 @@ public:
 			S3DVertex(x1 + nx, y1 + ny, 0, 0, 0, 1, color, 0, 0),
 			S3DVertex(x1 - nx, y1 - ny, 0, 0, 0, 1, color, 0, 0),
 			S3DVertex(x0 - nx, y0 - ny, 0, 0, 0, 1, color, 0, 0) };
-		drawQuads2D(nullptr, quad, 1, nullptr, color.getAlpha() < 255, false);
+		queueQuads2D(nullptr, quad, 1, nullptr, color.getAlpha() < 255, false);
 	}
 
 	void drawPixel(u32 x, u32 y, const SColor& color) IRR_OVERRIDE
@@ -1675,7 +1675,60 @@ public:
 				color, color, nullptr);
 	}
 
+	SMaterial& getMaterial2D() IRR_OVERRIDE
+	{
+		flush2D();
+		return TBase::getMaterial2D();
+	}
+
+	void enableMaterial2D(bool enable = true) IRR_OVERRIDE
+	{
+		flush2D();
+		TBase::enableMaterial2D(enable);
+	}
+
+	//! Draws the 2D quads that wait for more of their texture and state
+	void flush2D()
+	{
+		if (!JoinedQuads.empty())
+			drawJoined2D();
+	}
+
 protected:
+	//! Kept out of flush2D, which goes into every draw
+	[[gnu::noinline]] void drawJoined2D()
+	{
+		//! Swapped out first, so that whatever the draw does finds nothing waiting
+		FlushedQuads.swap(JoinedQuads);
+		drawQuads2D(JoinedTexture, FlushedQuads.data(), (u32)FlushedQuads.size() / 4,
+				JoinedClipped ? &JoinedClip : nullptr, JoinedAlpha, JoinedAlphaChannel);
+		FlushedQuads.clear();
+	}
+
+	//! 2D quads wait to join the next ones of their texture and state; the driver calls flush2D
+	//! before anything else it draws or changes
+	void queueQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
+			const core::rect<s32>* clip, bool alpha, bool alphaChannel)
+	{
+		//! With the texture's alpha channel the draw blends whatever the vertex alpha
+		if (texture && alphaChannel)
+			alpha = false;
+		if (!JoinedQuads.empty() && (texture != JoinedTexture || alpha != JoinedAlpha ||
+				alphaChannel != JoinedAlphaChannel || !clip != !JoinedClipped ||
+				(clip && *clip != JoinedClip)))
+			flush2D();
+		if (JoinedQuads.empty())
+		{
+			JoinedTexture = texture;
+			JoinedAlpha = alpha;
+			JoinedAlphaChannel = alphaChannel;
+			JoinedClipped = clip != nullptr;
+			if (clip)
+				JoinedClip = *clip;
+		}
+		JoinedQuads.insert(JoinedQuads.end(), quads, quads + count * 4);
+	}
+
 	//! Draws 2D quads sharing a texture and state in 1 draw; a clip given lies inside the
 	//! current target and is not empty
 	virtual void drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
@@ -1707,7 +1760,7 @@ protected:
 			S3DVertex(x1, y0, 0, 0, 0, 1, colors[1], uv.LowerRightCorner.X, uv.UpperLeftCorner.Y),
 			S3DVertex(x1, y1, 0, 0, 0, 1, colors[2], uv.LowerRightCorner.X, uv.LowerRightCorner.Y),
 			S3DVertex(x0, y1, 0, 0, 0, 1, colors[3], uv.UpperLeftCorner.X, uv.LowerRightCorner.Y) };
-		drawQuads2D(texture, quad, 1, clip, alpha, alphaChannel);
+		queueQuads2D(texture, quad, 1, clip, alpha, alphaChannel);
 	}
 
 	const SMaterial& material2D() const
@@ -1726,6 +1779,11 @@ protected:
 
 	//! Quads of a 2D batch, reused between draws
 	std::vector<S3DVertex> BatchQuads;
+	//! The quads waiting to join, of 1 texture and state, and those being drawn
+	std::vector<S3DVertex> JoinedQuads, FlushedQuads;
+	const ITexture* JoinedTexture = nullptr;
+	core::rect<s32> JoinedClip;
+	bool JoinedClipped = false, JoinedAlpha = false, JoinedAlphaChannel = false;
 };
 
 
@@ -1835,6 +1893,7 @@ public:
 			vp.clipAgainst(core::rect<s32>(0, 0, (s32)target.Width, (s32)target.Height));
 		if (vp.getWidth() <= 0 || vp.getHeight() <= 0)
 			return;
+		flush2D();
 		ViewPort = vp;
 		applyViewPort(vp);
 	}
@@ -1843,6 +1902,12 @@ public:
 	{
 		CNullDriver::OnResize(size);
 		resetViewPort();
+	}
+
+	void removeTexture(ITexture* texture) IRR_OVERRIDE
+	{
+		flush2D();
+		CNullDriver::removeTexture(texture);
 	}
 
 	//! Picks a built program by the source's first line "//SHADER:<name>"
@@ -1900,6 +1965,7 @@ public:
 	{
 		if (!primitiveCount || !vertexCount || !checkPrimitiveCount(primitiveCount))
 			return;
+		flush2D();
 		CNullDriver::drawVertexPrimitiveList(vertices, vertexCount, indexList, primitiveCount,
 				vType, pType, iType);
 		if (!vertices || !indexList || !MaterialVisible)
@@ -1958,6 +2024,7 @@ public:
 	//! links 2 ahead
 	void drawMeshBuffers(const scene::IMeshBuffer* const* buffers, u32 count) IRR_OVERRIDE
 	{
+		flush2D();
 		u32 bound = ~0u;
 		for (u32 i = 0; i < count; ++i)
 		{
@@ -2002,6 +2069,7 @@ protected:
 
 	void drawHardwareBuffer(SHWBufferLink* link) IRR_OVERRIDE
 	{
+		flush2D();
 		u32 bound = ~0u;
 		drawLink(link, bound);
 	}
@@ -2122,6 +2190,7 @@ protected:
 
 	void drawLineBatch()
 	{
+		flush2D();
 		if (!LineBatch.empty())
 			drawLines(LineBatch.data(), (u32)LineBatch.size(), LineBatchKind != 0);
 		LineBatch.clear();
