@@ -42,6 +42,10 @@ namespace os
 		// The string ": " is added between message and hint
 		static void log(const c8* message, const c8* hint, ELOG_LEVEL ll = ELL_INFORMATION);
 		static void log(const c8* message, const io::path& hint, ELOG_LEVEL ll = ELL_INFORMATION);
+
+		// Logs each message only the first time, with its hint unless that is null
+		static void logOnce(const c8* message, ELOG_LEVEL ll = ELL_INFORMATION);
+		static void logOnce(const c8* message, const c8* hint, ELOG_LEVEL ll = ELL_INFORMATION);
 		static ILogger* Logger;
 	};
 

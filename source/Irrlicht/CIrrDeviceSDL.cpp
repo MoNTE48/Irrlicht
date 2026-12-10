@@ -283,13 +283,13 @@ static bool createsOwnMetalView(video::E_DRIVER_TYPE driverType)
 bool SDLCALL CIrrDeviceSDL::onAppEvent(void* user, SDL_Event* event)
 {
 	CIrrDeviceSDL* device = static_cast<CIrrDeviceSDL*>(user);
-	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND && !device->Background)
 	{
 		device->Background = true;
 		if (device->VideoDriver)
 			device->VideoDriver->OnBackground();
 	}
-	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+	else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND && device->Background)
 		device->Background = false;
 	return true;
 }

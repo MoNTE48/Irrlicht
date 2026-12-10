@@ -40,6 +40,7 @@ public:
 	bool endScene() IRR_OVERRIDE;
 
 	bool checkDriverReset() IRR_OVERRIDE;
+	void OnBackground() IRR_OVERRIDE;
 
 	void setViewPort(const core::rect<s32>& area, bool clipToRenderTarget = true) IRR_OVERRIDE;
 
@@ -126,6 +127,7 @@ private:
 	bool ProgramBound = false;
 
 	SImpl* Impl;
+	CIrrDeviceSDL* SDLDevice = nullptr;
 	//! The encoder's viewport; a render target switch resets it
 	core::rect<s32> ActiveViewPort;
 };

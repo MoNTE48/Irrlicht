@@ -51,6 +51,8 @@ public:
 			scene::E_PRIMITIVE_TYPE pType = scene::EPT_TRIANGLES,
 			E_INDEX_TYPE iType = EIT_16BIT) IRR_OVERRIDE;
 
+	u32 getGPUTimeMicros() const IRR_OVERRIDE;
+
 	void draw3DLine(const core::vector3df& start, const core::vector3df& end,
 			SColor color = SColor(255, 255, 255, 255)) IRR_OVERRIDE;
 

@@ -7,6 +7,10 @@
 #include "IrrCompileConfig.h"
 #include "irrMath.h"
 
+#include <mutex>
+#include <set>
+#include <string>
+
 #if defined(_IRR_COMPILE_WITH_SDL_DEVICE_)
 	#include <SDL3/SDL_endian.h>
 	#include <SDL3/SDL_timer.h>
@@ -337,6 +341,26 @@ namespace os
 	{
 		if (Logger)
 			Logger->log(message, hint.c_str(), ll);
+	}
+
+	void Printer::logOnce(const c8* message, ELOG_LEVEL ll)
+	{
+		logOnce(message, nullptr, ll);
+	}
+
+	void Printer::logOnce(const c8* message, const c8* hint, ELOG_LEVEL ll)
+	{
+		// Several threads log; the logger runs unlocked, as it may log in turn
+		static std::mutex lock;
+		static std::set<std::string> said;
+		std::unique_lock<std::mutex> guard(lock);
+		if (!said.insert(message).second)
+			return;
+		guard.unlock();
+		if (hint)
+			log(message, hint, ll);
+		else
+			log(message, ll);
 	}
 
 	// our Randomizer is not really os specific, so we

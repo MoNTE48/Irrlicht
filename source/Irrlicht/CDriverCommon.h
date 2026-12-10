@@ -20,8 +20,10 @@
 #include "rect.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <string>
 #include <vector>
 
 //! What the Metal and Vulkan drivers share
@@ -253,6 +255,7 @@ public:
 		if (!vertexCount || !indexCount || !mb->getVertices() || !mb->getIndices())
 			return false;
 
+		const bool again = link->IndexCount != 0;
 		const u32 stride = getVertexPitchFromType(mb->getVertexType());
 		const u32 vertexBytes = vertexCount * stride;
 		const u32 indexBytes = indexCount * (mb->getIndexType() == EIT_32BIT ? 4 : 2);
@@ -275,7 +278,19 @@ public:
 				Store.fillOwn(link->Vertices, link->DrawnAt, mb->getVertices(), vertexBytes) &&
 				Store.fillOwn(link->Indices, link->DrawnAt, mb->getIndices(), indexBytes);
 		if (!filled)
+		{
+			//! A refused refill may have left the buffer without its old data
+			if (again && !(link->Vertices && link->Indices))
+			{
+				link->IndexCount = 0;
+				--Links;
+			}
 			return false;
+		}
+		if (again)
+			CopiedAgain += vertexBytes + indexBytes;
+		else
+			++Links;
 
 		link->VertexCount = vertexCount;
 		link->IndexCount = indexCount;
@@ -292,6 +307,8 @@ public:
 	//! Gives a mesh buffer's chunks back and retires its own buffers
 	void release(SLink* link)
 	{
+		if (link->IndexCount)
+			--Links;
 		give(link->VertexPool, link->Vertices, link->VertexOffset);
 		give(link->IndexPool, link->Indices, link->IndexOffset);
 		Store.retire(link->Vertices);
@@ -356,8 +373,20 @@ public:
 		delete pool;
 	}
 
+	u64 pooledBytes() const
+	{
+		u64 bytes = 0;
+		for (const SPool* pool : Pools)
+			bytes += pool->Bytes;
+		return bytes;
+	}
+
 	TStore Store;
 	std::vector<SPool*> Pools;
+	//! Mesh buffers that hold data, the bytes copied for those that held some already, and the
+	//! bytes moved out of draining pools
+	u32 Links = 0;
+	u64 CopiedAgain = 0, Moved = 0;
 	//! Shared chunks hold the positions first, then the rest of each vertex
 	bool SplitPositions = false;
 
@@ -447,9 +476,11 @@ private:
 
 	void move(SPool*& pool, SHandle& handle, u32& offset)
 	{
-		if (pool && pool->Draining)
-			put(pool, handle, offset, pool->Size, pool->Kind, Store.mapped(pool->Range) + offset,
-					pool->Chunk);
+		if (!pool || !pool->Draining)
+			return;
+		Moved += pool->Chunk;
+		put(pool, handle, offset, pool->Size, pool->Kind, Store.mapped(pool->Range) + offset,
+				pool->Chunk);
 	}
 
 	//! Marks the emptiest pools to drain into fuller ones, within the store's budget
@@ -730,6 +761,78 @@ protected:
 	bool LayersMoved = true;
 };
 
+
+//! Frames the report of a lost device looks back on
+static constexpr u32 DRIVER_RECENT_FRAMES = 120;
+
+//! For the report of a lost device: the frame being built, when the driver was made and came back
+//! from the background, and when each of the recent frames started, in ms
+struct SDriverFrames
+{
+	//! The first frame asked for after the background notes the return, before any wait
+	void noteReturn()
+	{
+		if (WasAway)
+			BackAt = os::Timer::getRealTime();
+		WasAway = false;
+	}
+
+	//! Counts a frame that starts
+	void startFrame()
+	{
+		noteReturn();
+		StartedAt[++FrameCounter % DRIVER_RECENT_FRAMES] = os::Timer::getRealTime();
+	}
+
+	u64 FrameCounter = 0;
+	u32 CreatedAt = os::Timer::getRealTime();
+	u32 BackAt = 0;
+	bool WasAway = false;
+	u32 StartedAt[DRIVER_RECENT_FRAMES] = {};
+	//! Device lost; nothing is drawn after that
+	bool Lost = false;
+};
+
+//! The start of a lost device's report, on a line of its own: the frame, the seconds since the
+//! driver was made and came back from the background, whether the app is away, and how long the
+//! recent frames took
+inline std::string driverLossReport(const SDriverFrames& frames)
+{
+	const u32 now = os::Timer::getRealTime();
+	//! Fewer frames than that so far count from the driver's start
+	const u32 oldest = frames.StartedAt[(frames.FrameCounter + 1) % DRIVER_RECENT_FRAMES];
+	char back[32] = "";
+	if (frames.BackAt)
+		snprintf(back, sizeof(back), ", back %u s", (now - frames.BackAt) / 1000);
+	char text[128];
+	snprintf(text, sizeof(text), "\nframe %llu, %u s%s%s; last %u frames in %u ms",
+			(unsigned long long)frames.FrameCounter, (now - frames.CreatedAt) / 1000, back,
+			frames.WasAway ? ", away" : "", DRIVER_RECENT_FRAMES,
+			now - (oldest ? oldest : frames.CreatedAt));
+	return text;
+}
+
+//! Says once per place and result what the driver of an API could not do, so a crash report
+//! carries it
+inline void driverReportFailure(const c8* api, const c8* where, const c8* result = nullptr,
+		const c8* detail = nullptr)
+{
+	std::string line = std::string(api) + " failed at " + where;
+	if (result)
+		line = line + ", " + result;
+	os::Printer::logOnce(line.c_str(), detail, ELL_ERROR);
+}
+
+//! Marks the device lost and says so once, so a crash report carries it: what was lost, where,
+//! the start of driverLossReport and what more() adds
+template <class TMore>
+void driverLoseDevice(SDriverFrames& frames, const c8* lost, const c8* where, TMore more)
+{
+	if (frames.Lost)
+		return;
+	frames.Lost = true;
+	os::Printer::log(lost, (where + driverLossReport(frames) + more()).c_str(), ELL_ERROR);
+}
 
 //! Transforms, 2D drawing as quads, the fixed pipeline's constants and the prebuilt programs
 template <class TRenderer, class TProgram>

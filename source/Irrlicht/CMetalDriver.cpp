@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -64,6 +65,54 @@ static constexpr u32 METAL_FOG_INDEX = 29;
 //! The driver's stages as MSL in its shader folder: fixed vertex, fixed fragment, depth clear
 static const c8* const METAL_DRIVER_STAGES[3] = { "vs_fixed3d.metal", "fs_fixed3d.metal",
 		"vs_depth_ndc.metal" };
+
+
+//! Says once per reason what the driver could not do, so a crash report carries it
+static void reportFailure(const c8* what)
+{
+	driverReportFailure("Metal", what);
+}
+
+
+//! A frame's commands; when they fail on the GPU the error tells how far each pass got
+static MTL::CommandBuffer* newFrameCommands(MTL::CommandQueue* queue)
+{
+	if (__builtin_available(macOS 11.0, *))
+	{
+		const NS::SharedPtr<MTL::CommandBufferDescriptor> desc =
+				NS::TransferPtr(MTL::CommandBufferDescriptor::alloc()->init());
+		desc->setErrorOptions(MTL::CommandBufferErrorOptionEncoderExecutionStatus);
+		return queue->commandBuffer(desc.get());
+	}
+	return queue->commandBuffer();
+}
+
+
+//! The passes of failed commands that did not complete, as ", screen faulted"
+static std::string failedPasses(MTL::CommandBuffer* buffer)
+{
+	static const c8* const states[] = { "unknown", "completed", "affected", "pending", "faulted" };
+	std::string passes;
+	const NS::Dictionary* info = buffer->error() ? buffer->error()->userInfo() : nullptr;
+	if (!info)
+		return passes;
+	if (__builtin_available(macOS 11.0, *))
+	{
+		const NS::Array* encoders = info->object<NS::Array>(MTL::CommandBufferEncoderInfoErrorKey);
+		for (NS::UInteger i = 0; encoders && i < encoders->count(); ++i)
+		{
+			const auto* encoder = encoders->object<MTL::CommandBufferEncoderInfo>(i);
+			const MTL::CommandEncoderErrorState state = encoder->errorState();
+			if (state == MTL::CommandEncoderErrorStateCompleted)
+				continue;
+			passes += ", ";
+			passes += encoder->label() ? encoder->label()->utf8String() : "unnamed";
+			passes += " ";
+			passes += (u32)state < 5 ? states[state] : "unknown";
+		}
+	}
+	return passes;
+}
 
 
 //! Apple GPUs take shared textures, other unified memory managed ones; a discrete GPU keeps
@@ -168,6 +217,8 @@ public:
 		desc->setStorageMode(depth && memorylessDepth ? MTL::StorageModeMemoryless :
 				MTL::StorageModePrivate);
 		Texture = NS::TransferPtr(device->newTexture(desc));
+		if (!Texture)
+			reportFailure("newTexture for a render target");
 	}
 
 	MTL::Texture* handle() const { return Texture.get(); }
@@ -198,7 +249,10 @@ private:
 		const NS::SharedPtr<MTL::Buffer> staged = NS::TransferPtr(
 				Queue->device()->newBuffer(bytes, MTL::ResourceStorageModeShared));
 		if (!staged)
+		{
+			reportFailure("newBuffer to read a texture");
 			return;
+		}
 		MTL::CommandBuffer* commands = Queue->commandBuffer();
 		MTL::BlitCommandEncoder* blit = commands->blitCommandEncoder();
 		blit->copyFromTexture(Texture.get(), 0, 0, region.origin, region.size,
@@ -223,6 +277,8 @@ private:
 		desc->setUsage(MTL::TextureUsageShaderRead);
 		desc->setStorageMode(textureStorage(Queue->device()));
 		Texture = NS::TransferPtr(Queue->device()->newTexture(desc));
+		if (!Texture)
+			reportFailure("newTexture");
 		return Texture.get();
 	}
 
@@ -243,7 +299,10 @@ private:
 			const NS::SharedPtr<MTL::Texture> fresh =
 					NS::TransferPtr(Texture->device()->newTexture(desc));
 			if (!fresh)
+			{
+				reportFailure("newTexture for new pixels");
 				return;
+			}
 			Texture = fresh;
 			DrawnAt = 0;
 		}
@@ -257,7 +316,10 @@ private:
 					Queue->device()->newBuffer(pixels, Pitch * Size.Height,
 					MTL::ResourceStorageModeShared));
 			if (!staged)
+			{
+				reportFailure("newBuffer to upload a texture");
 				return;
+			}
 			MTL::CommandBuffer* commands = Queue->commandBuffer();
 			MTL::BlitCommandEncoder* blit = commands->blitCommandEncoder();
 			blit->copyFromBuffer(staged.get(), 0, Pitch, Pitch * Size.Height, region.size,
@@ -428,7 +490,7 @@ struct SMetalShaderProgram
 };
 
 
-struct CMetalDriver::SImpl
+struct CMetalDriver::SImpl : SDriverFrames
 {
 	NS::SharedPtr<MTL::Device> Device;
 	NS::SharedPtr<MTL::CommandQueue> Queue;
@@ -495,7 +557,6 @@ struct CMetalDriver::SImpl
 	using SMeshes = CDriverMeshBuffers<SMetalMeshStore, SHWBufferLink>;
 	SMeshes Meshes;
 
-	u64 FrameCounter = 0;
 	//! Textures that found no memory; they try again each frame
 	std::vector<CMetalTexture*> Unmade;
 	//! Frame whose ring or mesh memory was refused; it asks no more
@@ -526,17 +587,56 @@ struct CMetalDriver::SImpl
 	MTL::ScissorRect BoundScissor = { 0, 0, 0, 0 };
 	MTL::Viewport BoundViewport = { 0, 0, 0, 0, 0, 0 };
 
-	//! GPU time of the last finished frame
+	//! GPU time of the last finished frame, at each of the last good frames and of the frame
+	//! that began a run of failures
 	std::atomic<u32> GpuMicros{0};
-	//! MTLCommandBufferError of a failed frame, for the main thread to count
+	std::atomic<u32> GpuMicrosAt[DRIVER_RECENT_FRAMES] = {};
+	std::atomic<u32> GpuFailedMicros{0};
+	//! MTLCommandBufferError of a failed frame, logged on the main thread
 	std::atomic<s32> GpuError{0};
-	//! Real time since which frames keep failing on the GPU and of the last failure; 5 s of it
-	//! is taken as a lost device, which nothing draws on again
-	u32 GpuFailingSince = 0;
-	u32 GpuFailed = 0;
+	//! Its passes that did not complete, and those of the last failure logged
+	std::mutex GpuPassesLock;
+	std::string GpuPasses;
+	std::string LoggedPasses;
+
+	//! Keeps what failed commands tell for the main thread, the first failure until it is logged
+	void noteFailure(MTL::CommandBuffer* buffer)
+	{
+		const s32 error = buffer->error() ? (s32)buffer->error()->code() : -1;
+		const std::string passes = failedPasses(buffer);
+		std::lock_guard<std::mutex> lock(GpuPassesLock);
+		if (GpuError.load(std::memory_order_relaxed))
+			return;
+		GpuError.store(error, std::memory_order_relaxed);
+		GpuPasses = passes;
+	}
+
+	//! The failure noted since the last frame, 0 without one
+	s32 takeFailure()
+	{
+		std::lock_guard<std::mutex> lock(GpuPassesLock);
+		const s32 error = GpuError.exchange(0, std::memory_order_relaxed);
+		if (error)
+			LoggedPasses = std::move(GpuPasses);
+		GpuPasses.clear();
+		return error;
+	}
+	//! Real time since which frames keep failing on the GPU, until one finishes or 1 s passes
+	//! without a failure; 5 s of it is taken as a lost device, which nothing draws on again
+	std::atomic<u32> GpuFailingSince{0};
+	std::atomic<u32> GpuFailedAt{0};
 	//! Waits for a frame slot that ran out in a row; 2 take the device as lost
 	u32 SlotTimeouts = 0;
-	bool Lost = false;
+	//! Pipelines and stages built and mesh bytes copied, in all and at each of the last frames;
+	//! of the copied bytes, those of buffers copied again and those moved between pools
+	u32 PipelinesMade = 0;
+	u32 StagesBuilt = 0;
+	u64 Copied = 0;
+	u32 PipelinesAt[DRIVER_RECENT_FRAMES] = {};
+	u32 StagesAt[DRIVER_RECENT_FRAMES] = {};
+	u64 CopiedAt[DRIVER_RECENT_FRAMES] = {};
+	u64 AgainAt[DRIVER_RECENT_FRAMES] = {};
+	u64 MovedAt[DRIVER_RECENT_FRAMES] = {};
 
 	std::optional<MTL::CullMode> BoundCull;
 	std::optional<MTL::TriangleFillMode> BoundFill;
@@ -686,12 +786,36 @@ static NS::SharedPtr<MTL::RenderPipelineDescriptor> describePipeline(MTL::Functi
 }
 
 
+//! What a lost device leaves to tell past driverLossReport: builds and copies of the recent
+//! frames, the mesh buffers and their pools, GPU times and the memory the device holds
+static std::string lossReport(CMetalDriver::SImpl* impl)
+{
+	const u32 then = (impl->FrameCounter + 1) % DRIVER_RECENT_FRAMES;
+	u32 longest = 0;
+	for (const std::atomic<u32>& micros : impl->GpuMicrosAt)
+		longest = std::max(longest, micros.load(std::memory_order_relaxed));
+	char text[448];
+	snprintf(text, sizeof(text), ": %u of %u pipelines made, %u of %u stages built, %llu KB "
+			"copied, %llu KB of it again and %llu KB between pools; %u mesh buffers, %u pools of "
+			"%u MB; GPU up to %u ms in the last good frames, %u ms in the first "
+			"failed one; memory %u MB",
+			impl->PipelinesMade - impl->PipelinesAt[then], impl->PipelinesMade,
+			impl->StagesBuilt - impl->StagesAt[then], impl->StagesBuilt,
+			(unsigned long long)((impl->Copied - impl->CopiedAt[then]) >> 10),
+			(unsigned long long)((impl->Meshes.CopiedAgain - impl->AgainAt[then]) >> 10),
+			(unsigned long long)((impl->Meshes.Moved - impl->MovedAt[then]) >> 10),
+			impl->Meshes.Links, (u32)impl->Meshes.Pools.size(),
+			(u32)(impl->Meshes.pooledBytes() >> 20),
+			longest / 1000, impl->GpuFailedMicros.load(std::memory_order_relaxed) / 1000,
+			(u32)(impl->Device->currentAllocatedSize() >> 20));
+	return text;
+}
+
+
 static void loseDevice(CMetalDriver::SImpl* impl, const char* at)
 {
-	if (impl->Lost)
-		return;
-	impl->Lost = true;
-	os::Printer::log("The Metal device was lost at", at, ELL_ERROR);
+	driverLoseDevice(*impl, "The Metal device was lost at", at,
+			[impl] { return lossReport(impl); });
 }
 
 
@@ -740,6 +864,9 @@ static void refuseSlot(CMetalDriver::SImpl* impl, const void* slot, core::string
 		NS::Error* error)
 {
 	impl->Broken.push_back(slot);
+	//! A lost device builds nothing, and the loss is reported on its own
+	if (impl->Lost)
+		return;
 	what += ": ";
 	what += error ? error->localizedDescription()->utf8String() : "no reason given";
 	os::Printer::log("Could not build a Metal pipeline for", what.c_str(), ELL_ERROR);
@@ -769,6 +896,7 @@ static NS::SharedPtr<MTL::RenderPipelineState> newPipeline(CMetalDriver::SImpl* 
 	if (!awaitBuilt(impl, *build, "a pipeline"))
 		return {};
 
+	++impl->PipelinesMade;
 	if (build->Error)
 		*error = build->Error->retain()->autorelease();
 	if (reflection && build->Reflection)
@@ -788,6 +916,7 @@ static std::shared_ptr<SMetalStage> buildStage(CMetalDriver::SImpl* impl, const 
 
 	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
 	stage = std::make_shared<SMetalStage>();
+	++impl->StagesBuilt;
 	const NS::SharedPtr<MTL::CompileOptions> options = NS::TransferPtr(
 			MTL::CompileOptions::alloc()->init());
 	options->setLanguageVersion(MTL::LanguageVersion2_1);
@@ -975,6 +1104,7 @@ bool CMetalDriver::genericDriverInit(const SIrrlichtCreationParameters& params,
 		os::Printer::log("The device made no Metal layer to draw into", ELL_ERROR);
 		return false;
 	}
+	SDLDevice = device;
 
 	Impl->Device = NS::TransferPtr(MTL::CreateSystemDefaultDevice());
 	if (!Impl->Device)
@@ -1159,6 +1289,12 @@ void CMetalDriver::updateDepthBuffer()
 	desc->setStorageMode(Impl->PackedTextures ?
 			MTL::StorageModeMemoryless : MTL::StorageModePrivate);
 	Impl->Depth = NS::TransferPtr(Impl->Device->newTexture(desc));
+	if (!Impl->Depth)
+		reportFailure("newTexture for depth");
+	//! Events beginScene takes in may resize the layer after run(): the frame follows the layer
+	const core::dimension2d<u32> drawn((u32)size.width, (u32)size.height);
+	if (drawn != ScreenSize)
+		OnResize(drawn);
 }
 
 
@@ -1194,6 +1330,20 @@ bool CMetalDriver::checkDriverReset()
 }
 
 
+void CMetalDriver::OnBackground()
+{
+	Impl->WasAway = true;
+	//! The GPU takes no new work in the background: what went to the queue gets scheduled now,
+	//! as a buffer behind it is scheduled after it
+	const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
+	if (MTL::CommandBuffer* marker = Impl->Queue ? Impl->Queue->commandBuffer() : nullptr)
+	{
+		marker->commit();
+		marker->waitUntilScheduled();
+	}
+}
+
+
 bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, u8 clearStencil,
 		const SExposedVideoData& videoData, core::rect<s32>* sourceRect)
 {
@@ -1204,12 +1354,23 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 
 	if (Impl->Lost)
 		return false;
+	//! Nothing goes to the GPU while the app is inactive or away, as for Vulkan; a pause the
+	//! system sent meanwhile reaches OnBackground
+	if (!SDLDevice->waitForForeground())
+		return false;
+	Impl->noteReturn();
 	//! A slot that does not come back means a GPU that stopped
 	if (!waitAwake(Impl->Frames, METAL_SLOT_SECONDS))
 	{
-		if (++Impl->SlotTimeouts >= 2)
+		char at[64];
+		if (++Impl->SlotTimeouts < 2)
 		{
-			char at[64];
+			snprintf(at, sizeof(at), "Metal waited %lld s for a frame in flight",
+					(long long)METAL_SLOT_SECONDS);
+			os::Printer::log(at, ELL_WARNING);
+		}
+		else
+		{
 			snprintf(at, sizeof(at), "frames the GPU did not finish in %lld s",
 					(long long)METAL_SLOT_SECONDS * 2);
 			loseDevice(Impl, at);
@@ -1236,7 +1397,12 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 	Impl->RingIndex = (Impl->RingIndex + 1) % METAL_FRAMES_IN_FLIGHT;
 	Impl->Meshes.advance(Impl->RingIndex, Impl->FrameCounter, HWBufferList);
 	trimRing(Impl);
-	++Impl->FrameCounter;
+	Impl->startFrame();
+	Impl->PipelinesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->PipelinesMade;
+	Impl->StagesAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->StagesBuilt;
+	Impl->CopiedAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->Copied;
+	Impl->AgainAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->Meshes.CopiedAgain;
+	Impl->MovedAt[Impl->FrameCounter % DRIVER_RECENT_FRAMES] = Impl->Meshes.Moved;
 	//! Textures without memory try again, once a frame
 	std::vector<CMetalTexture*>& unmade = Impl->Unmade;
 	while (!unmade.empty() && unmade.front()->remake())
@@ -1253,22 +1419,37 @@ bool CMetalDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 		return true;
 
 	if (!Impl->Commands)
-		Impl->Commands = NS::RetainPtr(Impl->Queue->commandBuffer());
+		Impl->Commands = NS::RetainPtr(newFrameCommands(Impl->Queue.get()));
 
 	MTL::RenderPassDescriptor* pass = MTL::RenderPassDescriptor::renderPassDescriptor();
+	c8 label[32] = "screen";
 	if (CurrentRenderTarget)
 	{
 		const auto* texture = static_cast<const CMetalRenderTarget*>(CurrentRenderTarget);
 		pass->colorAttachments()->object(0)->setTexture(texture->color());
 		pass->depthAttachment()->setTexture(texture->depth());
+		//! Named by size in a GPU failure: the shadow map's is not the minimap's
+		const MTL::Texture* image = texture->color() ? texture->color() : texture->depth();
+		if (image)
+			snprintf(label, sizeof(label), "target %ux%u", (u32)image->width(),
+					(u32)image->height());
 	}
 	else
 	{
 		if (!Impl->Drawable)
 		{
+			//! nextDrawable aborts the app on a layer of no size or past the GPU limit, as while
+			//! the window is not shown yet; the size may be NaN, hence the negated check
+			const CGSize size = Impl->Layer->drawableSize();
+			const double side = maxTextureSide(Impl->Device.get());
+			if (!(size.width >= 1 && size.height >= 1 && size.width <= side && size.height <= side))
+				return false;
 			Impl->Drawable = NS::RetainPtr(Impl->Layer->nextDrawable());
 			if (!Impl->Drawable)
+			{
+				reportFailure("nextDrawable");
 				return false;
+			}
 		}
 
 		pass->colorAttachments()->object(0)->setTexture(Impl->Drawable->texture());
@@ -1286,6 +1467,7 @@ bool CMetalDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 	pass->depthAttachment()->setClearDepth((double)depth);
 
 	Impl->Encoder = NS::RetainPtr(Impl->Commands->renderCommandEncoder(pass));
+	Impl->Encoder->setLabel(NS::String::string(label, NS::UTF8StringEncoding));
 	Impl->forgetBindings();
 
 	//! Irrlicht's front faces are clockwise
@@ -1334,32 +1516,57 @@ bool CMetalDriver::endScene()
 		Impl->Commands->presentDrawable(Impl->Drawable.get());
 	}
 #endif
-	if (Impl->Drawable)
+	//! While frames fail on the GPU the screen keeps the last good one: a failed frame would
+	//! show what its drawable held frames ago
+	if (Impl->Drawable && !Impl->GpuFailingSince.load(std::memory_order_relaxed))
 		Impl->Commands->presentDrawable(Impl->Drawable.get());
 
-	if (const s32 error = Impl->GpuError.exchange(0, std::memory_order_relaxed))
-	{
-		//! A frame sent from the background fails by design
+	//! A frame lost on the GPU since the last one makes this one report failure, as on Vulkan
+	bool lost = false;
+	if (const s32 error = Impl->takeFailure())
 		if (error != (s32)MTL::CommandBufferErrorNotPermitted)
 		{
-			const u32 now = os::Timer::getRealTime();
-			if (!Impl->GpuFailingSince || now - Impl->GpuFailed > 1000)
-				Impl->GpuFailingSince = now;
-			Impl->GpuFailed = now;
-			if (now - Impl->GpuFailingSince >= 5000)
-				loseDevice(Impl, "frames failing on the GPU for 5 s");
+			lost = true;
+			reportFailure(("a frame on the GPU, MTLCommandBufferError " + std::to_string(error) +
+					Impl->LoggedPasses).c_str());
 		}
-	}
+	const u32 failingSince = Impl->GpuFailingSince.load(std::memory_order_relaxed);
+	const u32 now = os::Timer::getRealTime();
+	if (failingSince && now - failingSince >= 5000 &&
+			now - Impl->GpuFailedAt.load(std::memory_order_relaxed) <= 1000)
+		loseDevice(Impl, ("frames failing on the GPU for 5 s" + Impl->LoggedPasses).c_str());
 
 	SImpl* impl = Impl;
+	const u32 slot = Impl->FrameCounter % DRIVER_RECENT_FRAMES;
 	Impl->Commands->addCompletedHandler(^(MTL::CommandBuffer* buffer)
 	{
+		const CFTimeInterval start = buffer->GPUStartTime();
+		const CFTimeInterval spent = buffer->GPUEndTime() - start;
+		const u32 micros = start > 0.0 && spent > 0.0 ? (u32)(spent * 1000000.0) : 0;
 		if (buffer->status() == MTL::CommandBufferStatusError)
-			impl->GpuError.store(buffer->error() ? (s32)buffer->error()->code() : -1,
-					std::memory_order_relaxed);
-		const CFTimeInterval spent = buffer->GPUEndTime() - buffer->GPUStartTime();
-		if (spent > 0.0)
-			impl->GpuMicros.store((u32)(spent * 1000000.0), std::memory_order_relaxed);
+		{
+			const s32 error = buffer->error() ? (s32)buffer->error()->code() : -1;
+			impl->noteFailure(buffer);
+			//! A frame sent from the background fails by design; a failure after a pause, such as
+			//! time away, starts the count again
+			if (error != (s32)MTL::CommandBufferErrorNotPermitted)
+			{
+				const u32 at = os::Timer::getRealTime();
+				const u32 last = impl->GpuFailedAt.exchange(at, std::memory_order_relaxed);
+				if (!impl->GpuFailingSince.load(std::memory_order_relaxed) || at - last > 1000)
+				{
+					impl->GpuFailingSince.store(at, std::memory_order_relaxed);
+					impl->GpuFailedMicros.store(micros, std::memory_order_relaxed);
+				}
+			}
+		}
+		else
+		{
+			impl->GpuFailingSince.store(0, std::memory_order_relaxed);
+			impl->GpuMicrosAt[slot].store(micros, std::memory_order_relaxed);
+		}
+		if (micros)
+			impl->GpuMicros.store(micros, std::memory_order_relaxed);
 		dispatch_semaphore_signal(impl->Frames);
 	});
 
@@ -1375,7 +1582,7 @@ bool CMetalDriver::endScene()
 	Impl->Drawable.reset();
 
 	Impl->Pool.reset();
-	return true;
+	return !lost;
 }
 
 
@@ -1390,7 +1597,10 @@ static NS::SharedPtr<MTL::Buffer> newBufferUnlessRefused(CMetalDriver::SImpl* im
 			impl->Device->newBuffer(data, bytes, options) :
 			impl->Device->newBuffer(bytes, options));
 	if (!buffer)
+	{
+		reportFailure("newBuffer");
 		refused = impl->FrameCounter;
+	}
 	return buffer;
 }
 
@@ -1457,6 +1667,7 @@ bool SMetalMeshStore::fillOwn(SHandle& buffer, u64 drawnAt, const void* data, u3
 		return false;
 
 	memcpy(buffer->contents(), data, bytes);
+	Impl->Copied += bytes;
 	return true;
 }
 
@@ -1465,6 +1676,7 @@ void SMetalMeshStore::written(const SRange& range, u32 at, u32 bytes)
 {
 	if (range->storageMode() == MTL::StorageModeManaged)
 		range->didModifyRange(NS::Range::Make(at, bytes));
+	Impl->Copied += bytes;
 }
 
 

@@ -71,6 +71,8 @@ namespace irr::video
 	X(vkBeginCommandBuffer) X(vkEndCommandBuffer) \
 	X(vkCreateFence) X(vkDestroyFence) X(vkResetFences) X(vkWaitForFences) \
 	X(vkCreateSemaphore) X(vkDestroySemaphore) \
+	X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkGetQueryPoolResults) \
+	X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) \
 	X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass) X(vkCmdBindPipeline) \
 	X(vkCmdSetViewport) X(vkCmdSetScissor) X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) \
 	X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) X(vkCmdDraw) X(vkCmdDrawIndexed) \
@@ -488,7 +490,7 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 }
 
 
-struct CVulkanDriver::SImpl
+struct CVulkanDriver::SImpl : SDriverFrames
 {
 	SVulkanFunctions Vk;
 
@@ -497,13 +499,17 @@ struct CVulkanDriver::SImpl
 	VkDevice Device = VK_NULL_HANDLE;
 	VkQueue Queue = VK_NULL_HANDLE;
 	u32 QueueFamily = 0;
+	//! Bits of the queue's timestamps, 0 when it keeps no time
+	u32 TimestampBits = 0;
 	VkPhysicalDeviceProperties Properties = {};
 	VkPhysicalDeviceMemoryProperties Memory = {};
 	VkPhysicalDeviceFeatures Features = {};
-	//! Device lost; nothing is drawn after that
-	bool Lost = false;
+	//! Real time since which every remake of the swapchain failed, and of the last try
+	u32 RemakeFailingSince = 0;
+	u32 RemakeTried = 0;
 
-	//! Window the surface was made for, the system's or on the Mac SDL's
+	//! Window the surface was made for, the system's or on the Mac SDL's; none makes the next
+	//! frame make the surface again, as after the system took it, even from the same window
 	void* Window = nullptr;
 	VkSurfaceKHR Surface = VK_NULL_HANDLE;
 	VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
@@ -637,6 +643,19 @@ struct CVulkanDriver::SImpl
 		VkSemaphore ImageReady = VK_NULL_HANDLE;
 	};
 	SSlot Slots[VULKAN_FRAMES_IN_FLIGHT];
+	//! Timestamps at the start and end of each slot's frame, whether the slot's last submitted
+	//! frame wrote them, and the GPU time of the last frame read back and of the recent ones
+	VkQueryPool Timestamps = VK_NULL_HANDLE;
+	bool Timed[VULKAN_FRAMES_IN_FLIGHT] = {};
+	u32 GpuMicros = 0;
+	u32 GpuMicrosAt[DRIVER_RECENT_FRAMES] = {};
+	//! Last synchronization-call timings and results, included when the device is lost
+	u32 FenceWaitMs = 0, FenceWaitAt = 0;
+	s32 FenceWaitResult = VK_SUCCESS;
+	bool FenceWaitCalled = false;
+	u32 QueueSubmitMs = 0, QueueSubmitAt = 0;
+	s32 QueueSubmitResult = VK_SUCCESS;
+	bool QueueSubmitCalled = false;
 	bool Encoding = false;
 	//! A frame is under way and will be submitted
 	bool Started = false;
@@ -672,8 +691,25 @@ struct CVulkanDriver::SImpl
 	std::vector<SVulkanArena*> Arenas;
 	std::vector<SVulkanImageBlock*> ImageBlocks;
 
-	//! Number of the frame being built
-	u64 FrameCounter = 0;
+	//! For the report of a lost device: the memory of the buffers and images alive
+	u64 BufferBytes = 0;
+	u64 OwnImageBytes = 0;
+	//! The geometry of the frame being built, of those in flight and of the largest
+	struct SPass
+	{
+		u32 Draws = 0;
+		u64 Vertices = 0;
+	};
+	SPass Pass, PeakPass;
+	SPass Flying[VULKAN_FRAMES_IN_FLIGHT];
+	//! For the report of a lost device: how long the last present took, when it returned and
+	//! when the last swapchain was made, in ms, and how many were
+	u32 PresentMs = 0, PresentedAt = 0, SwapchainMadeAt = 0, SwapchainsMade = 0;
+	s32 PresentResult = VK_SUCCESS;
+	bool PresentCalled = false;
+	u32 SurfaceGeneration = 0;
+	//! What the driver tells of a loss, with VK_EXT_device_fault
+	PFN_vkGetDeviceFaultInfoEXT GetFaultInfo = nullptr;
 	//! Frame whose ring, arena or image memory was refused; it asks no more
 	u64 RingRefused = UINT64_MAX;
 	u64 ArenaRefused = UINT64_MAX;
@@ -736,9 +772,13 @@ static s32 memoryTypeFor(const CVulkanDriver::SImpl* impl, u32 allowed,
 {
 	for (const VkMemoryPropertyFlags wanted : { required | preferred, required })
 		for (u32 i = 0; i < impl->Memory.memoryTypeCount; ++i)
-			if ((allowed & (1u << i)) &&
-					(impl->Memory.memoryTypes[i].propertyFlags & wanted) == wanted)
+		{
+			const VkMemoryPropertyFlags flags = impl->Memory.memoryTypes[i].propertyFlags;
+			//! Protected memory takes protected resources only, which none of these is
+			if ((allowed & (1u << i)) && !(flags & VK_MEMORY_PROPERTY_PROTECTED_BIT) &&
+					(flags & wanted) == wanted)
 				return (s32)i;
+		}
 	return -1;
 }
 
@@ -753,9 +793,39 @@ static void destroyIfMade(O owner, F destroy, T handle)
 
 static void destroyBuffer(CVulkanDriver::SImpl* impl, SVulkanBuffer& buffer)
 {
+	impl->BufferBytes -= buffer.Bytes;
 	destroyIfMade(impl->Device, impl->Vk.vkDestroyBuffer, buffer.Buffer);
 	destroyIfMade(impl->Device, impl->Vk.vkFreeMemory, buffer.Memory);
 	buffer = SVulkanBuffer();
+}
+
+
+//! Says once per place and result what the driver could not do, so a crash report carries it
+[[gnu::noinline]] static void reportFailure(const c8* where, VkResult result = VK_SUCCESS,
+		const c8* detail = nullptr)
+{
+	const std::string code = "VkResult " + std::to_string((s32)result);
+	driverReportFailure("Vulkan", where, result != VK_SUCCESS ? code.c_str() : nullptr, detail);
+}
+
+
+//! What a buffer the driver could not make was for, its size and its heap
+static std::string bufferFailure(CVulkanDriver::SImpl* impl, u32 bytes, VkBufferUsageFlags usage,
+		s32 type)
+{
+	const c8* use = (usage & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) ? "a ring block of the frame" :
+			(usage & VK_BUFFER_USAGE_TRANSFER_SRC_BIT) ? "an arena of meshes and textures" :
+			(usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) ? "a mesh of its own" :
+			"a readback";
+	char text[192];
+	s32 length = snprintf(text, sizeof(text), "%u KB for %s", bytes >> 10, use);
+	if (type >= 0 && length > 0 && length < (s32)sizeof(text))
+	{
+		const u32 heap = impl->Memory.memoryTypes[type].heapIndex;
+		snprintf(text + length, sizeof(text) - length, ", heap %u of %u MB", heap,
+				(u32)(impl->Memory.memoryHeaps[heap].size >> 20));
+	}
+	return text;
 }
 
 
@@ -765,8 +835,12 @@ static bool createBuffer(CVulkanDriver::SImpl* impl, u32 bytes, VkBufferUsageFla
 {
 	const VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0,
 			bytes + VULKAN_BUFFER_SLACK, usage, VK_SHARING_MODE_EXCLUSIVE, 0, nullptr };
-	if (impl->Vk.vkCreateBuffer(impl->Device, &info, 0, &out.Buffer) != VK_SUCCESS)
+	VkResult result = impl->Vk.vkCreateBuffer(impl->Device, &info, nullptr, &out.Buffer);
+	if (result != VK_SUCCESS)
+	{
+		reportFailure("vkCreateBuffer", result);
 		return false;
+	}
 
 	VkMemoryRequirements needs;
 	impl->Vk.vkGetBufferMemoryRequirements(impl->Device, out.Buffer, &needs);
@@ -777,17 +851,23 @@ static bool createBuffer(CVulkanDriver::SImpl* impl, u32 bytes, VkBufferUsageFla
 	const VkMemoryAllocateInfo alloc = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr,
 			needs.size, (u32)type };
 	void* mapped = nullptr;
-	if (type < 0 || impl->Vk.vkAllocateMemory(impl->Device, &alloc, 0, &out.Memory) != VK_SUCCESS ||
-			impl->Vk.vkBindBufferMemory(impl->Device, out.Buffer, out.Memory, 0) != VK_SUCCESS ||
-			impl->Vk.vkMapMemory(impl->Device, out.Memory, 0, VK_WHOLE_SIZE, 0,
-			&mapped) != VK_SUCCESS)
+	if (type < 0 ||
+			(result = impl->Vk.vkAllocateMemory(impl->Device, &alloc, nullptr, &out.Memory)) !=
+			VK_SUCCESS ||
+			(result = impl->Vk.vkBindBufferMemory(impl->Device, out.Buffer, out.Memory, 0)) !=
+			VK_SUCCESS ||
+			(result = impl->Vk.vkMapMemory(impl->Device, out.Memory, 0, VK_WHOLE_SIZE, 0,
+			&mapped)) != VK_SUCCESS)
 	{
+		reportFailure(type < 0 ? "a memory type for a buffer" : "memory for a buffer", result,
+				bufferFailure(impl, bytes, usage, type).c_str());
 		destroyBuffer(impl, out);
 		return false;
 	}
 
 	out.Mapped = (u8*)mapped;
 	out.Bytes = bytes;
+	impl->BufferBytes += bytes;
 	return true;
 }
 
@@ -844,9 +924,13 @@ static VkDeviceMemory takeImageRange(CVulkanDriver::SImpl* impl, const VkMemoryR
 	VkDeviceMemory memory = VK_NULL_HANDLE;
 	const VkMemoryAllocateInfo alloc = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr,
 			VULKAN_IMAGE_BLOCK_BYTES, type };
+	VkResult result = VK_SUCCESS;
 	if (impl->ImageRefused == impl->FrameCounter ||
-			impl->Vk.vkAllocateMemory(impl->Device, &alloc, 0, &memory) != VK_SUCCESS)
+			(result = impl->Vk.vkAllocateMemory(impl->Device, &alloc, nullptr, &memory)) !=
+			VK_SUCCESS)
 	{
+		if (result != VK_SUCCESS)
+			reportFailure("a block of image memory", result);
 		impl->ImageRefused = impl->FrameCounter;
 		return VK_NULL_HANDLE;
 	}
@@ -858,6 +942,8 @@ static VkDeviceMemory takeImageRange(CVulkanDriver::SImpl* impl, const VkMemoryR
 
 static void destroyImage(CVulkanDriver::SImpl* impl, SVulkanImage& image)
 {
+	if (image.Memory)
+		impl->OwnImageBytes -= image.Bytes;
 	destroyIfMade(impl->Device, impl->Vk.vkDestroyImageView, image.View);
 	destroyIfMade(impl->Device, impl->Vk.vkDestroyImage, image.Image);
 	destroyIfMade(impl->Device, impl->Vk.vkFreeMemory, image.Memory);
@@ -899,6 +985,7 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 	const VkResult created = impl->Vk.vkCreateImage(impl->Device, &info, nullptr, &out.Image);
 	if (created != VK_SUCCESS)
 	{
+		reportFailure("vkCreateImage", created);
 		if (lasting)
 			*lasting = created != VK_ERROR_OUT_OF_HOST_MEMORY &&
 					created != VK_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -915,13 +1002,27 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 	const VkMemoryAllocateInfo alloc = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr,
 			needs.size, (u32)type };
 	VkDeviceMemory memory = VK_NULL_HANDLE;
+	VkResult result = VK_SUCCESS;
 	if (type >= 0 && !depth && needs.size <= VULKAN_IMAGE_BLOCK_BYTES / 2)
 		memory = takeImageRange(impl, needs, (u32)type, out);
 	else if (type >= 0 &&
-			impl->Vk.vkAllocateMemory(impl->Device, &alloc, 0, &out.Memory) == VK_SUCCESS)
+			(result = impl->Vk.vkAllocateMemory(impl->Device, &alloc, nullptr, &out.Memory)) ==
+			VK_SUCCESS)
+	{
 		memory = out.Memory;
-	if (!memory || impl->Vk.vkBindImageMemory(impl->Device, out.Image, memory,
-			out.Offset) != VK_SUCCESS)
+		//! Lazily allocated memory of a transient attachment is mostly never backed
+		if (!(usage & VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT))
+		{
+			out.Bytes = (u32)needs.size;
+			impl->OwnImageBytes += needs.size;
+		}
+	}
+	else
+		reportFailure(type < 0 ? "a memory type for an image" : "memory for an image", result);
+	if (memory && (result = impl->Vk.vkBindImageMemory(impl->Device, out.Image, memory,
+			out.Offset)) != VK_SUCCESS)
+		reportFailure("vkBindImageMemory", result);
+	if (!memory || result != VK_SUCCESS)
 	{
 		if (lasting)
 			*lasting = type < 0;
@@ -932,8 +1033,10 @@ static bool makeImage(CVulkanDriver::SImpl* impl, u32 width, u32 height, VkForma
 	const VkImageViewCreateInfo view = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, nullptr, 0,
 			out.Image, VK_IMAGE_VIEW_TYPE_2D, format, {},
 			{ depth ? aspectsOf(format) : VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1 } };
-	if (impl->Vk.vkCreateImageView(impl->Device, &view, 0, &out.View) != VK_SUCCESS)
+	if (const VkResult viewed = impl->Vk.vkCreateImageView(impl->Device, &view, nullptr, &out.View);
+			viewed != VK_SUCCESS)
 	{
+		reportFailure("vkCreateImageView", viewed);
 		destroyImage(impl, out);
 		return false;
 	}
@@ -995,16 +1098,119 @@ static VkCommandBuffer beginOneOff(CVulkanDriver::SImpl* impl)
 			VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT);
 	const VkResult result = reset != VK_SUCCESS ? reset :
 			impl->Vk.vkBeginCommandBuffer(impl->OneOff, &VULKAN_ONE_TIME_SUBMIT);
+	if (result != VK_SUCCESS)
+		reportFailure(reset != VK_SUCCESS ? "vkResetCommandPool for copies" :
+				"vkBeginCommandBuffer for copies", result);
 	return result == VK_SUCCESS ? impl->OneOff : VK_NULL_HANDLE;
 }
 
 
-//! Marks the device lost and says so once, so a crash report carries it
-static void loseDevice(CVulkanDriver::SImpl* impl, const c8* where)
+//! Counts a draw into the geometry of the frame
+static void countDraw(CVulkanDriver::SImpl* impl, u64 vertices)
 {
-	if (!impl->Lost)
-		os::Printer::log("The Vulkan device was lost at", where, ELL_ERROR);
-	impl->Lost = true;
+	++impl->Pass.Draws;
+	impl->Pass.Vertices += vertices;
+}
+
+
+//! What a lost device leaves to tell past driverLossReport: the geometry of the worst and the
+//! largest frame, memory, the last present, the swapchains and the GPU time of the recent frames
+static std::string lossReport(CVulkanDriver::SImpl* impl)
+{
+	//! The largest of the frames in flight, any of which the loss may have hit, and of all frames
+	CVulkanDriver::SImpl::SPass worst = impl->Pass;
+	for (const CVulkanDriver::SImpl::SPass& flying : impl->Flying)
+		if (flying.Vertices > worst.Vertices)
+			worst = flying;
+	const CVulkanDriver::SImpl::SPass& peak =
+			worst.Vertices > impl->PeakPass.Vertices ? worst : impl->PeakPass;
+	const u32 now = os::Timer::getRealTime();
+	const auto lastCall = [now](bool called, u32 ms, s32 result, u32 at)
+	{
+		return called ? std::to_string(ms) + " ms, VkResult " + std::to_string(result) + ", " +
+				std::to_string(now - at) + " ms ago" : std::string("not called");
+	};
+	const std::string fenceWait = lastCall(impl->FenceWaitCalled, impl->FenceWaitMs,
+			impl->FenceWaitResult, impl->FenceWaitAt);
+	const std::string queueSubmit = lastCall(impl->QueueSubmitCalled, impl->QueueSubmitMs,
+			impl->QueueSubmitResult, impl->QueueSubmitAt);
+	const std::string present = lastCall(impl->PresentCalled, impl->PresentMs,
+			impl->PresentResult, impl->PresentedAt);
+	const std::string lastSwapchain = impl->SwapchainsMade ?
+			std::to_string((now - impl->SwapchainMadeAt) / 1000) + " s ago" : "never";
+	char text[768];
+	snprintf(text, sizeof(text), "; worst frame in flight %u draws, %llu vertices; largest %u "
+			"draws, %llu vertices; memory %u MB of buffers, %u MB of images; last fence wait %s; "
+			"last queue submit %s; last present %s; surface generation %u; %u swapchains made, "
+			"last %s",
+			worst.Draws,
+			(unsigned long long)worst.Vertices, peak.Draws, (unsigned long long)peak.Vertices,
+			(u32)(impl->BufferBytes >> 20), (u32)((impl->ImageBlocks.size() *
+			VULKAN_IMAGE_BLOCK_BYTES + impl->OwnImageBytes) >> 20), fenceWait.c_str(),
+			queueSubmit.c_str(), present.c_str(), impl->SurfaceGeneration, impl->SwapchainsMade,
+			lastSwapchain.c_str());
+	std::string report = text;
+	if (impl->Timestamps)
+	{
+		u32 longest = 0;
+		for (u32 micros : impl->GpuMicrosAt)
+			longest = std::max(longest, micros);
+		snprintf(text, sizeof(text), "; GPU up to %u ms in the last %u frames, %u ms in the latest",
+				longest / 1000, DRIVER_RECENT_FRAMES, impl->GpuMicros / 1000);
+		report += text;
+	}
+	return report;
+}
+
+
+//! What VK_EXT_device_fault knows of the loss: its description, faulting addresses, vendor codes
+static std::string faultReport(CVulkanDriver::SImpl* impl)
+{
+	if (!impl->GetFaultInfo)
+		return "";
+	VkDeviceFaultCountsEXT counts = {};
+	counts.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT;
+	if (impl->GetFaultInfo(impl->Device, &counts, nullptr) != VK_SUCCESS)
+		return "";
+	std::vector<VkDeviceFaultAddressInfoEXT> addresses(counts.addressInfoCount);
+	std::vector<VkDeviceFaultVendorInfoEXT> vendors(counts.vendorInfoCount);
+	counts.vendorBinarySize = 0;
+	VkDeviceFaultInfoEXT info = {};
+	info.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT;
+	info.pAddressInfos = addresses.data();
+	info.pVendorInfos = vendors.data();
+	const VkResult got = impl->GetFaultInfo(impl->Device, &counts, &info);
+	if (got != VK_SUCCESS && got != VK_INCOMPLETE)
+		return "";
+	std::string text = std::string("\nfault: ") + info.description;
+	char item[384];
+	for (u32 i = 0; i < counts.addressInfoCount; ++i)
+	{
+		snprintf(item, sizeof(item), "; address type %d at 0x%llx, precision 0x%llx",
+				(s32)addresses[i].addressType, (unsigned long long)addresses[i].reportedAddress,
+				(unsigned long long)addresses[i].addressPrecision);
+		text += item;
+	}
+	for (u32 i = 0; i < counts.vendorInfoCount; ++i)
+	{
+		//! A vendor description that repeats the fault's is left out
+		const bool repeats = !strcmp(vendors[i].description, info.description);
+		snprintf(item, sizeof(item), "; vendor %s%scode 0x%llx, data 0x%llx",
+				repeats ? "" : vendors[i].description, repeats ? "" : ", ",
+				(unsigned long long)vendors[i].vendorFaultCode,
+				(unsigned long long)vendors[i].vendorFaultData);
+		text += item;
+	}
+	return text;
+}
+
+
+static void loseDevice(CVulkanDriver::SImpl* impl, const c8* where,
+		VkResult result = VK_ERROR_DEVICE_LOST)
+{
+	driverLoseDevice(*impl, "The Vulkan device was lost at", where, [impl, result] {
+		return lossReport(impl) + (result == VK_ERROR_DEVICE_LOST ? faultReport(impl) : "");
+	});
 }
 
 
@@ -1013,19 +1219,31 @@ static bool waitIdle(CVulkanDriver::SImpl* impl)
 	const VkResult result = impl->Vk.vkDeviceWaitIdle(impl->Device);
 	if (result == VK_ERROR_DEVICE_LOST)
 		loseDevice(impl, "vkDeviceWaitIdle");
+	else if (result != VK_SUCCESS)
+		reportFailure("vkDeviceWaitIdle", result);
 	return result == VK_SUCCESS;
 }
 
 
 static bool finishOneOff(CVulkanDriver::SImpl* impl)
 {
-	if (impl->Vk.vkEndCommandBuffer(impl->OneOff) != VK_SUCCESS)
+	if (const VkResult ended = impl->Vk.vkEndCommandBuffer(impl->OneOff); ended != VK_SUCCESS)
+	{
+		reportFailure("vkEndCommandBuffer for copies", ended);
 		return false;
+	}
 	const VkSubmitInfo submit = { VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 0, nullptr, nullptr, 1,
 			&impl->OneOff, 0, nullptr };
+	const u32 submitAt = os::Timer::getRealTime();
 	const VkResult result = impl->Vk.vkQueueSubmit(impl->Queue, 1, &submit, VK_NULL_HANDLE);
+	impl->QueueSubmitAt = os::Timer::getRealTime();
+	impl->QueueSubmitMs = impl->QueueSubmitAt - submitAt;
+	impl->QueueSubmitResult = result;
+	impl->QueueSubmitCalled = true;
 	if (result == VK_ERROR_DEVICE_LOST)
 		loseDevice(impl, "vkQueueSubmit for copies");
+	else if (result != VK_SUCCESS)
+		reportFailure("vkQueueSubmit for copies", result);
 	return result == VK_SUCCESS && waitIdle(impl);
 }
 
@@ -1544,7 +1762,16 @@ static VkPipeline buildPipeline(CVulkanDriver::SImpl* impl, const SVulkanShaderP
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	result = impl->Vk.vkCreateGraphicsPipelines(impl->Device, impl->Cache, 1, &info, nullptr,
 			&pipeline);
-	return result == VK_SUCCESS ? pipeline : VK_NULL_HANDLE;
+	if (result != VK_SUCCESS)
+	{
+		char line[192];
+		snprintf(line, sizeof(line), "Could not build a Vulkan pipeline for %s, VkResult %d",
+				program ? program->Name.c_str() : "the fixed pipeline", (s32)result);
+		//! Builds out of memory are tried again on each ask: each line is said once
+		os::Printer::logOnce(line, ELL_ERROR);
+		return VK_NULL_HANDLE;
+	}
+	return pipeline;
 }
 
 
@@ -1577,9 +1804,6 @@ static VkPipeline pipelineFor(CVulkanDriver::SImpl* impl, const SVulkanShaderPro
 				alphaTest, cull, compare, write, wire, alphaSource, result);
 		if (result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY)
 			return VK_NULL_HANDLE;
-		if (!pipeline)
-			os::Printer::log("Could not build a Vulkan pipeline for",
-					program ? program->Name.c_str() : "the fixed pipeline", ELL_ERROR);
 		found = impl->Pipelines.emplace(key, pipeline).first;
 	}
 	impl->LastPipelineKey = key;
@@ -1619,8 +1843,12 @@ static VkSampler samplerFor(CVulkanDriver::SImpl* impl, const SMaterialLayer& la
 	info.maxLod = mipmaps ? VK_LOD_CLAMP_NONE : 0.25f;
 
 	VkSampler sampler = VK_NULL_HANDLE;
-	if (impl->Vk.vkCreateSampler(impl->Device, &info, 0, &sampler) != VK_SUCCESS)
+	if (const VkResult made = impl->Vk.vkCreateSampler(impl->Device, &info, nullptr, &sampler);
+			made != VK_SUCCESS)
+	{
+		reportFailure("vkCreateSampler", made);
 		return impl->Sampler2D;
+	}
 
 	impl->Samplers[key] = sampler;
 	return sampler;
@@ -1648,7 +1876,10 @@ static VkDescriptorSet allocateSet(CVulkanDriver::SImpl* impl, u32 layout)
 		const VkResult created = pool ? VK_SUCCESS :
 				impl->Vk.vkCreateDescriptorPool(impl->Device, &made, nullptr, &pool);
 		if (created != VK_SUCCESS)
+		{
+			reportFailure("vkCreateDescriptorPool", created);
 			return VK_NULL_HANDLE;
+		}
 		impl->SetPools.push_back(pool);
 		impl->PoolSetsLeft = VULKAN_POOL_SETS;
 		VkDescriptorPool next = VK_NULL_HANDLE;
@@ -1659,8 +1890,10 @@ static VkDescriptorSet allocateSet(CVulkanDriver::SImpl* impl, u32 layout)
 	const VkDescriptorSetAllocateInfo info = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
 			nullptr, impl->SetPools.back(), 1, &impl->SetLayouts[layout] };
 	VkDescriptorSet set = VK_NULL_HANDLE;
-	if (impl->Vk.vkAllocateDescriptorSets(impl->Device, &info, &set) != VK_SUCCESS)
+	if (const VkResult given = impl->Vk.vkAllocateDescriptorSets(impl->Device, &info, &set);
+			given != VK_SUCCESS)
 	{
+		reportFailure("vkAllocateDescriptorSets", given);
 		impl->PoolSetsLeft = 0;
 		return VK_NULL_HANDLE;
 	}
@@ -2204,6 +2437,8 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 	if (made != VK_SUCCESS)
 		return made;
 	impl->Swapchain = swapchain;
+	impl->SwapchainMadeAt = os::Timer::getRealTime();
+	++impl->SwapchainsMade;
 	impl->Extent = extent;
 	impl->Transform = caps.currentTransform;
 	impl->Turn = !turned ? 0 :
@@ -2326,6 +2561,7 @@ CVulkanDriver::~CVulkanDriver()
 			destroyIfMade(impl->Device, impl->Vk.vkDestroyShaderModule, stage);
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyPipelineLayout, impl->Layout);
 		destroyIfMade(impl->Device, impl->Vk.vkDestroyPipelineCache, impl->Cache);
+		destroyIfMade(impl->Device, impl->Vk.vkDestroyQueryPool, impl->Timestamps);
 
 		for (const SImpl::SSlot& slot : impl->Slots)
 		{
@@ -2473,6 +2709,7 @@ bool CVulkanDriver::genericDriverInit()
 			{
 				impl->Gpu = gpus[g];
 				impl->QueueFamily = f;
+				impl->TimestampBits = queues[f].timestampValidBits;
 				impl->Properties = properties;
 				break;
 			}
@@ -2536,12 +2773,30 @@ bool CVulkanDriver::genericDriverInit()
 	features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 	features13.dynamicRendering = VK_TRUE;
 
+	//! VK_EXT_device_fault for the report of a loss, without the vendor's binary dump
+	VkPhysicalDeviceFaultFeaturesEXT fault = {};
+	fault.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT;
+	const auto features2 = (PFN_vkGetPhysicalDeviceFeatures2)(void*)
+			impl->Vk.vkGetInstanceProcAddr(impl->Instance, "vkGetPhysicalDeviceFeatures2");
+	if (version >= VK_API_VERSION_1_1 && features2 &&
+			hasExtension(deviceExtensions, VK_EXT_DEVICE_FAULT_EXTENSION_NAME))
+	{
+		VkPhysicalDeviceFeatures2 query = {};
+		query.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		query.pNext = &fault;
+		features2(impl->Gpu, &query);
+	}
+	fault.deviceFaultVendorBinary = VK_FALSE;
+	fault.pNext = impl->Use13 ? &features13 : nullptr;
+	if (fault.deviceFault)
+		extensions.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+
 	const f32 priority = 1.0f;
 	const VkDeviceQueueCreateInfo queue = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0,
 			impl->QueueFamily, 1, &priority };
 	const VkDeviceCreateInfo device = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-			impl->Use13 ? &features13 : nullptr, 0, 1, &queue, 0, nullptr,
-			(u32)extensions.size(), extensions.data(), &impl->Features };
+			fault.deviceFault ? (void*)&fault : impl->Use13 ? (void*)&features13 : nullptr, 0, 1,
+			&queue, 0, nullptr, (u32)extensions.size(), extensions.data(), &impl->Features };
 	const VkResult made = impl->Vk.vkCreateDevice(impl->Gpu, &device, nullptr, &impl->Device);
 	if (made != VK_SUCCESS)
 	{
@@ -2557,6 +2812,9 @@ bool CVulkanDriver::genericDriverInit()
 #undef IRR_VULKAN_TAKE
 
 	impl->Vk.vkGetDeviceQueue(impl->Device, impl->QueueFamily, 0, &impl->Queue);
+	if (fault.deviceFault)
+		impl->GetFaultInfo = (PFN_vkGetDeviceFaultInfoEXT)(void*)
+				impl->Vk.vkGetDeviceProcAddr(impl->Device, "vkGetDeviceFaultInfoEXT");
 
 	impl->ColorFormat = surfaceFormat(impl);
 	if (impl->ColorFormat == VK_FORMAT_UNDEFINED)
@@ -2631,6 +2889,15 @@ bool CVulkanDriver::genericDriverInit()
 	VkPipelineCacheCreateInfo cache = {};
 	cache.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 	impl->Vk.vkCreatePipelineCache(impl->Device, &cache, nullptr, &impl->Cache);
+
+	if (impl->TimestampBits)
+	{
+		const VkQueryPoolCreateInfo timestamps = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+				nullptr, 0, VK_QUERY_TYPE_TIMESTAMP, 2 * VULKAN_FRAMES_IN_FLIGHT, 0 };
+		if (impl->Vk.vkCreateQueryPool(impl->Device, &timestamps, nullptr, &impl->Timestamps) !=
+				VK_SUCCESS)
+			impl->Timestamps = VK_NULL_HANDLE;
+	}
 
 	const VkCommandPoolCreateInfo pool = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, 0,
 			impl->QueueFamily };
@@ -2709,13 +2976,39 @@ bool CVulkanDriver::genericDriverInit()
 
 	ExposedData.OpenGLSDL.Window = SDLDevice->getWindow();
 
-	char details[64];
-	snprintf(details, sizeof(details), "API %u.%u.%u, path %s, driver 0x%x",
+	VkPhysicalDeviceDriverProperties driver = {};
+	driver.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+	VkPhysicalDeviceProperties2 properties2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+			&driver, {} };
+	//! A call of Vulkan 1.1, which a 1.0 instance may lack
+	const auto properties2Of = (PFN_vkGetPhysicalDeviceProperties2)(void*)
+			impl->Vk.vkGetInstanceProcAddr(impl->Instance, "vkGetPhysicalDeviceProperties2");
+	if (properties2Of && version >= VK_API_VERSION_1_1 && (version >= VK_API_VERSION_1_2 ||
+			hasExtension(deviceExtensions, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME)))
+		properties2Of(impl->Gpu, &properties2);
+
+	//! The driver version as its maker writes it: rXpY of Arm, a build number of Imagination
+	const u32 build = impl->Properties.driverVersion;
+	char driverName[32];
+	if (impl->Properties.vendorID == 0x13b5)
+		snprintf(driverName, sizeof(driverName), "r%up%u", build >> 22, build >> 12 & 0x3ff);
+	else if (impl->Properties.vendorID == 0x1010)
+		snprintf(driverName, sizeof(driverName), "%u", build);
+	else
+		snprintf(driverName, sizeof(driverName), "%u.%u.%u", build >> 22, build >> 12 & 0x3ff,
+				build & 0xfff);
+	char details[256];
+	snprintf(details, sizeof(details),
+			"API %u.%u.%u, path %s, driver %s (0x%x), %ux%u, %u images, format %d, "
+			"present mode %d, vendor 0x%x, device 0x%x, driver id %u",
 			VK_API_VERSION_MAJOR(impl->Properties.apiVersion),
 			VK_API_VERSION_MINOR(impl->Properties.apiVersion),
 			VK_API_VERSION_PATCH(impl->Properties.apiVersion),
-			impl->Use13 ? "1.3" : version < VK_API_VERSION_1_1 ? "1.0" : "1.1",
-			impl->Properties.driverVersion);
+			impl->Use13 ? "1.3" : version < VK_API_VERSION_1_1 ? "1.0" : "1.1", driverName, build,
+			impl->Extent.width, impl->Extent.height, (u32)impl->Images.size(),
+			(s32)impl->ColorFormat,
+			(s32)impl->PresentMode, impl->Properties.vendorID, impl->Properties.deviceID,
+			(u32)driver.driverID);
 	os::Printer::log("Vulkan swapchain", details, ELL_INFORMATION);
 	return true;
 }
@@ -2962,9 +3255,11 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 	//! A pause the system sent meanwhile reaches OnBackground; the frame waits it out
 	if (!SDLDevice->waitForForeground())
 		return false;
+	impl->noteReturn();
 
 	if (void* const window = SDLDevice->getDrawTarget(); window != impl->Window)
 	{
+		++impl->SurfaceGeneration;
 		waitIdle(impl);
 		destroySwapchain(impl);
 		SDL_Vulkan_DestroySurface(impl->Instance, impl->Surface, nullptr);
@@ -2991,14 +3286,40 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 		return false;
 
 	const u32 next = (impl->RingIndex + 1) % VULKAN_FRAMES_IN_FLIGHT;
+	const u32 fenceWaitAt = os::Timer::getRealTime();
 	const VkResult waited = impl->Vk.vkWaitForFences(impl->Device, 1, &impl->Slots[next].Done,
 			VK_TRUE, UINT64_MAX);
+	impl->FenceWaitAt = os::Timer::getRealTime();
+	impl->FenceWaitMs = impl->FenceWaitAt - fenceWaitAt;
+	impl->FenceWaitResult = waited;
+	impl->FenceWaitCalled = true;
 	if (waited == VK_ERROR_DEVICE_LOST)
 		loseDevice(impl, "vkWaitForFences");
+	else if (waited != VK_SUCCESS)
+		reportFailure("vkWaitForFences", waited);
 	if (waited != VK_SUCCESS)
 		return false;
 
 	impl->RingIndex = next;
+	//! The slot's last frame is done, so its timestamps are there without waiting
+	if (impl->Timed[next])
+	{
+		u64 ticks[2];
+		if (impl->Vk.vkGetQueryPoolResults(impl->Device, impl->Timestamps, 2 * next, 2,
+				sizeof(ticks), ticks, sizeof(u64), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
+		{
+			const u64 mask = impl->TimestampBits < 64 ? (1ull << impl->TimestampBits) - 1 : ~0ull;
+			const f64 micros = ((ticks[1] - ticks[0]) & mask) *
+					(f64)impl->Properties.limits.timestampPeriod / 1000.0;
+			//! A pair running backwards, as when a driver writes 0, passes a second and is dropped
+			if (micros < 1000000.0)
+			{
+				impl->GpuMicros = (u32)micros;
+				impl->GpuMicrosAt[impl->FrameCounter % DRIVER_RECENT_FRAMES] = impl->GpuMicros;
+			}
+		}
+		impl->Timed[next] = false;
+	}
 	dropEmptyArenas(impl);
 	releaseAll(impl, impl->Retired[next]);
 	for (SVulkanImage& image : impl->RetiredImages[next])
@@ -3027,7 +3348,11 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 
 	impl->Meshes.advance(next, impl->FrameCounter, HWBufferList);
 	trimRing(impl);
-	++impl->FrameCounter;
+	impl->startFrame();
+	impl->Flying[impl->FrameCounter % VULKAN_FRAMES_IN_FLIGHT] = impl->Pass;
+	if (impl->Pass.Vertices > impl->PeakPass.Vertices)
+		impl->PeakPass = impl->Pass;
+	impl->Pass = SImpl::SPass();
 	impl->RingBlock = 0;
 	impl->RingUsed = 0;
 	impl->Interface = false;
@@ -3037,7 +3362,16 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 	const VkResult begun = reset != VK_SUCCESS ? reset :
 			impl->Vk.vkBeginCommandBuffer(slot.Commands, &VULKAN_ONE_TIME_SUBMIT);
 	if (begun != VK_SUCCESS)
+	{
+		reportFailure(reset != VK_SUCCESS ? "vkResetCommandPool" : "vkBeginCommandBuffer", begun);
 		return false;
+	}
+	if (impl->Timestamps)
+	{
+		impl->Vk.vkCmdResetQueryPool(slot.Commands, impl->Timestamps, 2 * impl->RingIndex, 2);
+		impl->Vk.vkCmdWriteTimestamp(slot.Commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+				impl->Timestamps, 2 * impl->RingIndex);
+	}
 	impl->Started = true;
 
 	if (!beginEncoding((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth))
@@ -3060,8 +3394,29 @@ bool CVulkanDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 		if (impl->SwapchainStale || !impl->Swapchain)
 		{
 			waitIdle(impl);
-			if (createSwapchain(impl, ScreenSize.Width, ScreenSize.Height,
-					Params.Vsync) != VK_SUCCESS)
+			//! A minimised window has no chain to make
+			const VkResult made = createSwapchain(impl, ScreenSize.Width, ScreenSize.Height,
+					Params.Vsync);
+			if (made == VK_ERROR_DEVICE_LOST)
+				loseDevice(impl, "remaking the swapchain");
+			else if (made != VK_SUCCESS && made != VK_NOT_READY)
+			{
+				if (made == VK_ERROR_SURFACE_LOST_KHR)
+					impl->Window = nullptr;
+				else
+					reportFailure("remaking the swapchain", made);
+				//! Failing for 5 s of a visible window with tries less than 1 s apart, the
+				//! surface is gone for good, as when the device is lost
+				const u32 now = os::Timer::getRealTime();
+				if (!impl->RemakeFailingSince || now - impl->RemakeTried > 1000)
+					impl->RemakeFailingSince = now;
+				impl->RemakeTried = now;
+				if (now - impl->RemakeFailingSince >= 5000)
+					loseDevice(impl, "remaking the swapchain for 5 s", made);
+			}
+			if (made == VK_SUCCESS)
+				impl->RemakeFailingSince = 0;
+			if (made != VK_SUCCESS)
 				return false;
 		}
 		const VkResult result = impl->Vk.vkAcquireNextImageKHR(impl->Device, impl->Swapchain,
@@ -3073,8 +3428,14 @@ bool CVulkanDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 			impl->SwapchainStale = true;
 		else
 		{
+			//! A timeout is the compositor holding every image, a lost surface the system taking it
 			if (result == VK_ERROR_DEVICE_LOST)
 				loseDevice(impl, "vkAcquireNextImageKHR");
+			else if (result != VK_TIMEOUT && result != VK_NOT_READY &&
+					result != VK_ERROR_SURFACE_LOST_KHR)
+				reportFailure("vkAcquireNextImageKHR", result);
+			if (result == VK_ERROR_SURFACE_LOST_KHR)
+				impl->Window = nullptr;
 			return false;
 		}
 	}
@@ -3166,12 +3527,22 @@ bool CVulkanDriver::endScene()
 		const VkPresentInfoKHR present = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, nullptr, 1,
 				&impl->RenderDone[impl->ImageIndex], 1,
 				&impl->Swapchain, &impl->ImageIndex, nullptr };
+		const u32 presentAt = os::Timer::getRealTime();
 		const VkResult result = impl->Vk.vkQueuePresentKHR(impl->Queue, &present);
+		impl->PresentedAt = os::Timer::getRealTime();
+		impl->PresentMs = impl->PresentedAt - presentAt;
+		impl->PresentResult = result;
+		impl->PresentCalled = true;
 		//! Remaking the chain after any error frees the image
 		if (result == VK_ERROR_DEVICE_LOST)
 			loseDevice(impl, "vkQueuePresentKHR");
-		else if (result < VK_SUCCESS ||
-				(result == VK_SUBOPTIMAL_KHR && panelTurned(impl)))
+		else if (result < VK_SUCCESS && result != VK_ERROR_OUT_OF_DATE_KHR &&
+				result != VK_ERROR_SURFACE_LOST_KHR)
+			reportFailure("vkQueuePresentKHR", result);
+		if (result == VK_ERROR_SURFACE_LOST_KHR)
+			impl->Window = nullptr;
+		if (result != VK_ERROR_DEVICE_LOST && (result < VK_SUCCESS ||
+				(result == VK_SUBOPTIMAL_KHR && panelTurned(impl))))
 			impl->SwapchainStale = true;
 		impl->HaveImage = false;
 	}
@@ -3184,6 +3555,9 @@ static bool submitFrame(CVulkanDriver::SImpl* impl)
 	endEncoding(impl);
 
 	CVulkanDriver::SImpl::SSlot& slot = impl->Slots[impl->RingIndex];
+	if (impl->Timestamps)
+		impl->Vk.vkCmdWriteTimestamp(slot.Commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+				impl->Timestamps, 2 * impl->RingIndex + 1);
 	VkResult result = impl->Vk.vkEndCommandBuffer(slot.Commands);
 
 	const VkCommandBuffer buffers[2] = { slot.Uploads, slot.Commands };
@@ -3206,18 +3580,32 @@ static bool submitFrame(CVulkanDriver::SImpl* impl)
 			&waitStage, 2 - first, buffers + first, waits,
 			waits ? &impl->RenderDone[impl->ImageIndex] : nullptr };
 	if (recorded)
+	{
+		const u32 submitAt = os::Timer::getRealTime();
 		result = impl->Vk.vkQueueSubmit(impl->Queue, 1, &submit, slot.Done);
+		impl->QueueSubmitAt = os::Timer::getRealTime();
+		impl->QueueSubmitMs = impl->QueueSubmitAt - submitAt;
+		impl->QueueSubmitResult = result;
+		impl->QueueSubmitCalled = true;
+	}
 	if (result != VK_SUCCESS)
 	{
 		//! The copies stay pending for the next frame
 		if (result == VK_ERROR_DEVICE_LOST)
 			loseDevice(impl, "vkQueueSubmit");
+		else
+			reportFailure(recorded ? "vkQueueSubmit" : "recording the frame", result);
 		//! An empty submit consumes the semaphore and signals the fence
 		const VkSubmitInfo empty = { VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, waits,
 				&slot.ImageReady, &waitStage, 0, nullptr, 0, nullptr };
+		const u32 emptySubmitAt = os::Timer::getRealTime();
 		const VkResult emptied = impl->Vk.vkQueueSubmit(impl->Queue, 1, &empty, slot.Done);
+		impl->QueueSubmitAt = os::Timer::getRealTime();
+		impl->QueueSubmitMs = impl->QueueSubmitAt - emptySubmitAt;
+		impl->QueueSubmitResult = emptied;
+		impl->QueueSubmitCalled = true;
 		if (emptied != VK_SUCCESS)
-			loseDevice(impl, "an empty vkQueueSubmit");
+			loseDevice(impl, "an empty vkQueueSubmit", emptied);
 		//! Rebuilds the swapchain to release the acquired image
 		impl->SwapchainStale |= impl->HaveImage;
 		impl->HaveImage = false;
@@ -3226,7 +3614,14 @@ static bool submitFrame(CVulkanDriver::SImpl* impl)
 	impl->Writes.swap(impl->Staged[impl->RingIndex]);
 	impl->WriteBytes = 0;
 	impl->Submitted = true;
+	impl->Timed[impl->RingIndex] = impl->Timestamps != VK_NULL_HANDLE;
 	return true;
+}
+
+
+u32 CVulkanDriver::getGPUTimeMicros() const
+{
+	return Impl->GpuMicros;
 }
 
 
@@ -3420,6 +3815,7 @@ void CVulkanDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 	if (!split)
 		bindVertices(impl, link->Vertices->Buffer, atChunk ? at : 0);
 	bindIndices(impl, link->Indices->Buffer, 0, link->IndexType);
+	countDraw(impl, link->VertexCount);
 	impl->Vk.vkCmdDrawIndexed(impl->commands(), link->IndexCount, 1, firstIndex,
 			split || atChunk ? 0 : (s32)(at / stride), 0);
 }
@@ -3466,6 +3862,7 @@ void CVulkanDriver::drawVertexPrimitiveList(const void* vertices, u32 vertexCoun
 		return;
 	bindVertices(impl, vertexBuffer, vertexAt);
 	bindIndices(impl, indexBuffer, indexAt, iType);
+	countDraw(impl, vertexCount);
 	impl->Vk.vkCmdDrawIndexed(impl->commands(), indexCount, 1, 0, 0, 0);
 }
 
@@ -3583,6 +3980,7 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 			break;
 		bindVertices(impl, vertexBuffer, vertexAt);
 		bindIndices(impl, indexBuffer, indexAt, EIT_16BIT);
+		countDraw(impl, run * 4);
 		impl->Vk.vkCmdDrawIndexed(impl->commands(), run * 6, 1, 0, 0, 0);
 	}
 
@@ -3625,6 +4023,7 @@ void CVulkanDriver::draw3DLine(const core::vector3df& start, const core::vector3
 	if (!bindTextures(impl, textures) || !bindDrawState())
 		return;
 	bindVertices(impl, vertexBuffer, vertexAt);
+	countDraw(impl, count);
 	impl->Vk.vkCmdDraw(impl->commands(), count, 1, 0, 0);
 }
 
@@ -3831,6 +4230,7 @@ static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 	impl->Vk.vkCmdSetViewport(impl->commands(), 0, 1, &port);
 	const VkRect2D whole = { {}, impl->Extent };
 	impl->Vk.vkCmdSetScissor(impl->commands(), 0, 1, &whole);
+	countDraw(impl, 3);
 	impl->Vk.vkCmdDraw(impl->commands(), 3, 1, 0, 0);
 	return true;
 }
@@ -3876,6 +4276,7 @@ void CVulkanDriver::OnResize(const core::dimension2d<u32>& size)
 void CVulkanDriver::OnBackground()
 {
 	SImpl* impl = Impl;
+	impl->WasAway = true;
 	if (!impl->Swapchain || impl->Started)
 		return;
 	waitIdle(impl);
