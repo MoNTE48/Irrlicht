@@ -69,6 +69,8 @@ public:
 
 	u32 getGPUTimeMicros() const IRR_OVERRIDE;
 
+	bool queryFeature(E_VIDEO_DRIVER_FEATURE feature) const IRR_OVERRIDE;
+
 #if 0
 	IImage* createScreenShot(video::ECOLOR_FORMAT format = video::ECF_UNKNOWN,
 			video::E_RENDER_TARGET target = video::ERT_FRAME_BUFFER) IRR_OVERRIDE;
@@ -103,6 +105,19 @@ private:
 	//! depth cleared
 	bool beginEncoding(bool clearColor, SColor color, f32 depth);
 	void endEncoding();
+
+	//! Takes the frame's drawable if it has none yet
+	bool acquireDrawable();
+
+	//! Asks for a pass on the current target, which the first draw opens
+	void queuePass(bool clearColor, SColor color, f32 depth);
+
+	//! Opens the pass asked for if none is open; false without one
+	bool openPass();
+
+	//! Ends the open pass; one asked for and never drawn in still clears its target, or for the
+	//! screen keeps its clear for the next screen pass
+	void leavePass();
 
 	//! Matches the depth texture to the drawable size
 	void updateDepthBuffer();

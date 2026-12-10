@@ -11,6 +11,7 @@
 #include "CImage.h"
 #include "EVertexAttributes.h"
 #include "IFileSystem.h"
+#include "IRenderTarget.h"
 #include "os.h"
 
 #include <algorithm>
@@ -131,6 +132,9 @@ static const u32 VULKAN_POOL_FLOOR = 64 << 10;
 static const u32 VULKAN_POOL_CAP = 256 << 10;
 //! Chunk units per kind: indices, then the 3 vertex sizes and the packed standard vertex
 static const u32 VULKAN_SHARED_UNITS[] = { 4, 36, 44, 60, sizeof(S3DVertexPacked) };
+
+//! Float formats of targets, ECF_R16F to ECF_A32B32G32R32F
+static constexpr u32 VULKAN_FLOAT_FORMATS = ECF_A32B32G32R32F - ECF_R16F + 1;
 
 //! Texture memory blocks, shared by textures up to half a block
 static constexpr u32 VULKAN_IMAGE_BLOCK_BYTES = 2 << 20;
@@ -534,12 +538,21 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	bool Readable = false;
 #endif
 
-	//! Vulkan 1.3 path: dynamic rendering, no passes or framebuffers
+	//! Dynamic rendering path: core in 1.3, extension in 1.1 and 1.2
+	bool UseDynamicRendering = false;
+	//! Core dynamic rendering is part of Vulkan 1.3
 	bool Use13 = false;
 	//! Culling set per draw, outside the pipeline
 	bool DynamicCull = false;
-	//! [0] discards the image, [1] clears it; both are compatible
-	VkRenderPass Passes[2] = {};
+	//! The screen's [0] discards the image, [1] clears and [2] loads it; a render target's [3]
+	//! loads and [4] clears it; all are compatible
+	VkRenderPass Passes[5] = {};
+	//! Float target formats the device draws into, blends and clears, none for others;
+	//! their passes as Passes[3] and [4], without dynamic rendering
+	VkFormat FloatFormats[VULKAN_FLOAT_FORMATS] = {};
+	//! Those the device does not filter, sampled nearest as GLES2 does without float_linear
+	bool FloatNearest[VULKAN_FLOAT_FORMATS] = {};
+	VkRenderPass FloatPasses[VULKAN_FLOAT_FORMATS][2] = {};
 	//! Sets: vertex block, fragment block, textures
 	VkDescriptorSetLayout SetLayouts[3] = {};
 	VkPipelineLayout Layout = VK_NULL_HANDLE;
@@ -661,6 +674,25 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	bool Started = false;
 	//! The frame was submitted early, for a screenshot
 	bool Submitted = false;
+	//! A pass asked for and not open yet: the first draw opens it, and one nothing draws in only
+	//! clears
+	struct SPassStart
+	{
+		bool ClearColor;
+		SColor Color;
+		f32 Depth;
+	};
+	std::optional<SPassStart> Pending;
+	//! The screen's clear while no screen pass has opened since it was asked for
+	std::optional<SPassStart> ScreenClear;
+	//! The swapchain image had a pass this frame
+	bool ScreenDrawn = false;
+	//! What the open pass draws into: its size and turn, and a render target's colour image
+	VkExtent2D TargetExtent = { 0, 0 };
+	s32 TargetTurn = 0;
+	VkImage TargetImage = VK_NULL_HANDLE;
+	//! The float format of its colour from 1 on, in pipeline keys; 0 for the screen's
+	u32 TargetFloat = 0;
 
 	//! Ring block, with a uniform set for each stage
 	struct SRingBlock
@@ -685,6 +717,8 @@ struct CVulkanDriver::SImpl : SDriverFrames
 	//! Images freed once no frame in flight reads or fills them
 	std::vector<SVulkanImage> RetiredImages[VULKAN_FRAMES_IN_FLIGHT];
 	std::vector<VkDescriptorSet> RetiredSets[VULKAN_FRAMES_IN_FLIGHT];
+	//! Framebuffers of render targets whose textures changed
+	std::vector<VkFramebuffer> RetiredFramebuffers[VULKAN_FRAMES_IN_FLIGHT];
 
 	using SMeshes = CDriverMeshBuffers<SVulkanMeshStore, SHWBufferLink>;
 	SMeshes Meshes;
@@ -1059,7 +1093,7 @@ static void transition(CVulkanDriver::SImpl* impl, VkCommandBuffer commands, VkI
 		case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
 			return { VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT };
 		case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
-			return { VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+			return { VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 					VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
 		case VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL:
 			return { VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
@@ -1321,11 +1355,12 @@ static void recordWrites(CVulkanDriver::SImpl* impl, VkCommandBuffer commands)
 					VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &source);
 			VkImageBlit blit = {};
 			blit.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 0, 1 };
-			blit.srcOffsets[1] = { (s32)core::max_(write.Width >> (level - 1), 1u),
-					(s32)core::max_(write.Height >> (level - 1), 1u), 1 };
+			const core::dimension2du from = IImage::getMipMapsSize({ write.Width, write.Height },
+					level - 1);
+			const core::dimension2du to = IImage::getMipMapsSize(from, 1);
+			blit.srcOffsets[1] = { (s32)from.Width, (s32)from.Height, 1 };
 			blit.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1 };
-			blit.dstOffsets[1] = { (s32)core::max_(write.Width >> level, 1u),
-					(s32)core::max_(write.Height >> level, 1u), 1 };
+			blit.dstOffsets[1] = { (s32)to.Width, (s32)to.Height, 1 };
 			impl->Vk.vkCmdBlitImage(commands, write.Image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 					write.Image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
 		}
@@ -1366,6 +1401,15 @@ static bool packs(const CVulkanDriver::SImpl* impl, ECOLOR_FORMAT format)
 {
 	return format == ECF_R5G6B5 ? impl->PackedR5G6B5 :
 			format == ECF_A1R5G5B5 && impl->PackedA1R5G5B5;
+}
+
+
+//! A float target's format: 16 bit for 32 the device does not take, unknown without either
+static ECOLOR_FORMAT floatTarget(const CVulkanDriver::SImpl* impl, ECOLOR_FORMAT format)
+{
+	if (format >= ECF_R32F && !impl->FloatFormats[format - ECF_R16F])
+		format = (ECOLOR_FORMAT)(format - ECF_R32F + ECF_R16F);
+	return impl->FloatFormats[format - ECF_R16F] ? format : ECF_UNKNOWN;
 }
 
 
@@ -1521,9 +1565,7 @@ public:
 		for (u32 side = core::max_(Size.Width, Size.Height); HasMipMaps && side > 1; side >>= 1)
 			++Levels;
 
-		const core::dimension2du largest = Driver->getMaxTextureSize();
-		if (!Size.Width || !Size.Height || Size.Width > largest.Width ||
-				Size.Height > largest.Height)
+		if (!Driver->fitsTexture(Size))
 			os::Printer::log(
 					"Vulkan leaves empty a texture of no size or larger than the device takes",
 					name.c_str(), ELL_ERROR);
@@ -1532,18 +1574,37 @@ public:
 			//! Without memory the pixels wait for a frame that has it; else it stays empty
 			if (!lasting)
 			{
-				if (!Image)
-				{
-					Image = new CImage(ColorFormat, Size);
-					image->copyTo(Image);
-				}
-				Keep = keepImage;
+				waitForMemory(image, keepImage);
 				Driver->Impl->Unmade.push_back(this);
 				return;
 			}
 			os::Printer::log("Could not make a Vulkan texture for", name.c_str(), ELL_ERROR);
 		}
 		settle(keepImage);
+	}
+
+	//! A render target's colour in the swapchain's format or a float one the device takes, cleared
+	//! to black, or its depth
+	CVulkanTexture(const io::path& name, const core::dimension2du& size, ECOLOR_FORMAT format,
+			CVulkanDriver* driver)
+		: CDriverTexture(name, EDT_VULKAN), Driver(driver)
+	{
+		CVulkanDriver::SImpl* impl = Driver->Impl;
+		const bool depth = IImage::isDepthFormat(format);
+		const bool floats = IImage::isFloatingPointFormat(format);
+		setFormatAndSize(format, depth ? format : floats ? floatTarget(impl, format) : ECF_A8R8G8B8,
+				size);
+		Nearest = floats && impl->FloatNearest[ColorFormat - ECF_R16F];
+		IsRenderTarget = true;
+		if (depth)
+			makeImage(impl, Size.Width, Size.Height, impl->DepthFormat,
+					VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+					VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT, Pixels);
+		else if (makeImage(impl, Size.Width, Size.Height,
+				floats ? impl->FloatFormats[ColorFormat - ECF_R16F] : impl->ColorFormat,
+				VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+				VK_IMAGE_USAGE_TRANSFER_DST_BIT, Pixels))
+			impl->Writes.push_back({ Pixels.Image, 1, true });
 	}
 
 	~CVulkanTexture() IRR_OVERRIDE
@@ -1564,6 +1625,12 @@ public:
 	}
 
 	VkImageView view() const { return Pixels.View; }
+
+	//! Sampled without filters, as the device does not filter its format
+	bool nearest() const { return Nearest; }
+
+	//! The image a render target draws into, none for other textures
+	VkImage targetImage() const { return IsRenderTarget ? Pixels.Image : VK_NULL_HANDLE; }
 
 private:
 	bool made() const IRR_OVERRIDE { return Pixels.Image != VK_NULL_HANDLE; }
@@ -1587,8 +1654,39 @@ private:
 	CVulkanDriver* Driver = nullptr;
 	SVulkanImage Pixels;
 	u32 Levels = 1;
-	//! Whether the game keeps the image, for a texture that waits for memory
-	bool Keep = false;
+	bool Nearest = false;
+};
+
+
+class CVulkanRenderTarget : public CDriverRenderTarget
+{
+public:
+	CVulkanRenderTarget(CVulkanDriver::SImpl* impl) : CDriverRenderTarget(EDT_VULKAN), Impl(impl)
+	{}
+
+	~CVulkanRenderTarget() IRR_OVERRIDE { setTextures(nullptr, 0, nullptr, nullptr, 0); }
+
+	//! Colour and depth of one size, both made by this driver to draw into
+	bool complete() const
+	{
+		const CVulkanTexture* color = static_cast<const CVulkanTexture*>(texture());
+		const CVulkanTexture* depth = static_cast<const CVulkanTexture*>(DepthStencil);
+		return color && depth && color->targetImage() && depth->targetImage() &&
+				!IImage::isDepthFormat(color->getColorFormat()) &&
+				IImage::isDepthFormat(depth->getColorFormat()) &&
+				color->getSize() == depth->getSize();
+	}
+
+	VkFramebuffer Framebuffer = VK_NULL_HANDLE;
+
+private:
+	void changed() IRR_OVERRIDE
+	{
+		if (Framebuffer)
+			Impl->RetiredFramebuffers[Impl->RingIndex].push_back(std::exchange(Framebuffer, {}));
+	}
+
+	CVulkanDriver::SImpl* Impl;
 };
 
 
@@ -1749,15 +1847,18 @@ static VkPipeline buildPipeline(CVulkanDriver::SImpl* impl, const SVulkanShaderP
 	const VkPipelineDynamicStateCreateInfo dynamic =
 			{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, nullptr, 0,
 			impl->DynamicCull ? 3u : 2u, dynamics };
-	const VkPipelineRenderingCreateInfo rendering =
-			{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, nullptr, 0, 1,
-			&impl->ColorFormat, impl->DepthFormat, VK_FORMAT_UNDEFINED };
+	//! The pass of a float target draws into its format
+	const u32 floats = impl->TargetFloat;
+	const VkPipelineRenderingCreateInfoKHR rendering =
+			{ VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR, nullptr, 0, 1,
+			floats ? &impl->FloatFormats[floats - 1] : &impl->ColorFormat, impl->DepthFormat,
+			VK_FORMAT_UNDEFINED };
 
 	const VkGraphicsPipelineCreateInfo info = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-			impl->Use13 ? &rendering : nullptr, 0, 2,
+			impl->UseDynamicRendering ? &rendering : nullptr, 0, 2,
 			stages, &vertexInput, &assembly, nullptr, &viewport, &raster, &multisample, &depth,
 			&colorBlend, &dynamic, impl->Layout,
-			impl->Passes[1], 0, VK_NULL_HANDLE, 0 };
+			floats ? impl->FloatPasses[floats - 1][1] : impl->Passes[1], 0, VK_NULL_HANDLE, 0 };
 
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	result = impl->Vk.vkCreateGraphicsPipelines(impl->Device, impl->Cache, 1, &info, nullptr,
@@ -1790,9 +1891,9 @@ static VkPipeline pipelineFor(CVulkanDriver::SImpl* impl, const SVulkanShaderPro
 	}
 
 	const u64 key = programKey | (u64)vType << 16 | (u64)topology << 18 | (u64)textured << 23 |
-			(u64)alphaTest << 24 | (u64)impl->SplitVertices << 25 | (u64)cull << 32 |
-			(u64)compare << 34 | (u64)write << 38 | (u64)wire << 39 | (u64)alphaSource << 40 |
-			(u64)blend << 42;
+			(u64)alphaTest << 24 | (u64)impl->SplitVertices << 25 | (u64)impl->TargetFloat << 26 |
+			(u64)cull << 32 | (u64)compare << 34 | (u64)write << 38 | (u64)wire << 39 |
+			(u64)alphaSource << 40 | (u64)blend << 42;
 	if (key == impl->LastPipelineKey)
 		return impl->LastPipeline;
 	auto found = impl->Pipelines.find(key);
@@ -1812,31 +1913,30 @@ static VkPipeline pipelineFor(CVulkanDriver::SImpl* impl, const SVulkanShaderPro
 }
 
 
-static VkSampler samplerFor(CVulkanDriver::SImpl* impl, const SMaterialLayer& layer, bool mipmaps)
+static VkSampler samplerFor(CVulkanDriver::SImpl* impl, const SMaterialLayer& layer, bool mipmaps,
+		bool nearest = false)
 {
-	const u32 key = (layer.BilinearFilter ? 1 : 0) | (layer.TrilinearFilter ? 2 : 0) |
-			(mipmaps ? 4 : 0) | ((u32)core::min_((u32)layer.AnisotropicFilter, 16u) << 16) |
-			((u32)layer.TextureWrapU << 3) | ((u32)layer.TextureWrapV << 7);
+	const SDriverSampler wanted(layer, mipmaps, nearest);
+	const u32 key = wanted.key();
 	if (const auto found = impl->Samplers.find(key); found != impl->Samplers.end())
 		return found->second;
 
-	const bool smooth = layer.BilinearFilter || layer.TrilinearFilter;
 	VkSamplerCreateInfo info = {};
 	info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-	info.magFilter = smooth ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+	info.magFilter = wanted.smooth() ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
 	info.minFilter = info.magFilter;
 	//! Nearest keeps a material without mipmaps on level 0 under maxLod
 	info.mipmapMode = mipmaps &&
-			layer.TrilinearFilter ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+			wanted.Trilinear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
 	//! Mirror modes never reach here
 	info.addressModeU = layer.TextureWrapU == ETC_REPEAT ? VK_SAMPLER_ADDRESS_MODE_REPEAT :
 			VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	info.addressModeV = layer.TextureWrapV == ETC_REPEAT ? VK_SAMPLER_ADDRESS_MODE_REPEAT :
 			VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-	if (layer.AnisotropicFilter > 1 && impl->Features.samplerAnisotropy)
+	if (wanted.Anisotropy > 1 && impl->Features.samplerAnisotropy)
 	{
 		info.anisotropyEnable = VK_TRUE;
-		info.maxAnisotropy = core::min_((f32)layer.AnisotropicFilter,
+		info.maxAnisotropy = core::min_((f32)wanted.Anisotropy,
 				impl->Properties.limits.maxSamplerAnisotropy);
 	}
 	//! Above 0 keeps minFilter in use
@@ -2304,14 +2404,17 @@ static bool isAdreno7xx(const CVulkanDriver::SImpl* impl)
 }
 
 
-static VkRenderPass createPass(CVulkanDriver::SImpl* impl, bool clearColor)
+//! Barriers before a render target's pass or a load make the image an attachment
+static VkRenderPass createPass(CVulkanDriver::SImpl* impl, VkFormat format,
+		VkAttachmentLoadOp load, bool target)
 {
+	const VkImageLayout drawn = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	const VkAttachmentDescription attachments[2] = {
-		{ 0, impl->ColorFormat, VK_SAMPLE_COUNT_1_BIT,
-				clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+		{ 0, format, VK_SAMPLE_COUNT_1_BIT, load,
 				VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
 				VK_ATTACHMENT_STORE_OP_DONT_CARE,
-				VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR },
+				target || load == VK_ATTACHMENT_LOAD_OP_LOAD ? drawn : VK_IMAGE_LAYOUT_UNDEFINED,
+				target ? drawn : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR },
 		{ 0, impl->DepthFormat, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR,
 				VK_ATTACHMENT_STORE_OP_DONT_CARE,
 				VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE,
@@ -2475,7 +2578,7 @@ static VkResult createSwapchain(CVulkanDriver::SImpl* impl, u32 width, u32 heigh
 				&created); viewed != VK_SUCCESS)
 			return viewed;
 		impl->Views.push_back(created);
-		if (impl->Use13)
+		if (impl->UseDynamicRendering)
 			continue;
 
 		const VkImageView attachments[2] = { created, impl->Depth.View };
@@ -2529,6 +2632,8 @@ CVulkanDriver::~CVulkanDriver()
 			releaseAll(impl, impl->Retired[f]);
 			for (SVulkanImage& image : impl->RetiredImages[f])
 				destroyImage(impl, image);
+			for (VkFramebuffer framebuffer : impl->RetiredFramebuffers[f])
+				impl->Vk.vkDestroyFramebuffer(impl->Device, framebuffer, nullptr);
 		}
 		for (SVulkanArena* arena : impl->Arenas)
 		{
@@ -2555,6 +2660,9 @@ CVulkanDriver::~CVulkanDriver()
 			destroyIfMade(impl->Device, impl->Vk.vkDestroyDescriptorSetLayout, layout);
 		for (VkRenderPass pass : impl->Passes)
 			destroyIfMade(impl->Device, impl->Vk.vkDestroyRenderPass, pass);
+		for (const auto& passes : impl->FloatPasses)
+			for (VkRenderPass pass : passes)
+				destroyIfMade(impl->Device, impl->Vk.vkDestroyRenderPass, pass);
 		for (VkShaderModule stage : impl->Fixed)
 			destroyIfMade(impl->Device, impl->Vk.vkDestroyShaderModule, stage);
 		for (VkShaderModule stage : impl->Clear.Modules)
@@ -2764,14 +2872,36 @@ bool CVulkanDriver::genericDriverInit()
 	}
 
 	//! Dynamic rendering breaks on Qualcomm before 512.801, as ANGLE notes, and on GE8300, GE8322
-	impl->Use13 = version >= VK_API_VERSION_1_3 && !qualcommBefore(impl, 801, 0) &&
-			!isGE8300OrGE8322(impl);
+	const bool dynamicRendering = !qualcommBefore(impl, 801, 0) && !isGE8300OrGE8322(impl);
+	impl->Use13 = version >= VK_API_VERSION_1_3 && dynamicRendering;
+	//! Below 1.3 VK_KHR_dynamic_rendering gives it, and below 1.2 the extensions it needs
+	const bool needs12 = version < VK_API_VERSION_1_2;
+	impl->UseDynamicRendering = impl->Use13 || (dynamicRendering &&
+			version >= VK_API_VERSION_1_1 &&
+			hasExtension(deviceExtensions, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) && (!needs12 ||
+			(hasExtension(deviceExtensions, VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME) &&
+			hasExtension(deviceExtensions, VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME))));
+	if (impl->UseDynamicRendering && !impl->Use13)
+	{
+		if (needs12)
+		{
+			extensions.push_back(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME);
+			extensions.push_back(VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME);
+		}
+		extensions.push_back(VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME);
+	}
 	//! Mali: stale dynamic cull mode before r52 (Arm 3809538), more device losses on r54
 	impl->DynamicCull = impl->Use13 && (impl->Properties.vendorID != 0x13b5 ||
 			impl->Properties.driverVersion >= VK_MAKE_API_VERSION(0, 55, 0, 0));
+	//! Both features are there wherever their version or extension is
 	VkPhysicalDeviceVulkan13Features features13 = {};
 	features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 	features13.dynamicRendering = VK_TRUE;
+	VkPhysicalDeviceDynamicRenderingFeaturesKHR featuresKhr = {};
+	featuresKhr.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR;
+	featuresKhr.dynamicRendering = VK_TRUE;
+	void* const rendering = impl->Use13 ? (void*)&features13 :
+			impl->UseDynamicRendering ? (void*)&featuresKhr : nullptr;
 
 	//! VK_EXT_device_fault for the report of a loss, without the vendor's binary dump
 	VkPhysicalDeviceFaultFeaturesEXT fault = {};
@@ -2787,7 +2917,7 @@ bool CVulkanDriver::genericDriverInit()
 		features2(impl->Gpu, &query);
 	}
 	fault.deviceFaultVendorBinary = VK_FALSE;
-	fault.pNext = impl->Use13 ? &features13 : nullptr;
+	fault.pNext = rendering;
 	if (fault.deviceFault)
 		extensions.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
 
@@ -2795,7 +2925,7 @@ bool CVulkanDriver::genericDriverInit()
 	const VkDeviceQueueCreateInfo queue = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, nullptr, 0,
 			impl->QueueFamily, 1, &priority };
 	const VkDeviceCreateInfo device = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-			fault.deviceFault ? (void*)&fault : impl->Use13 ? (void*)&features13 : nullptr, 0, 1,
+			fault.deviceFault ? (void*)&fault : rendering, 0, 1,
 			&queue, 0, nullptr, (u32)extensions.size(), extensions.data(), &impl->Features };
 	const VkResult made = impl->Vk.vkCreateDevice(impl->Gpu, &device, nullptr, &impl->Device);
 	if (made != VK_SUCCESS)
@@ -2809,7 +2939,18 @@ bool CVulkanDriver::genericDriverInit()
 	{
 		IRR_VULKAN_DEVICE_1_3(IRR_VULKAN_TAKE)
 	}
+	else if (impl->UseDynamicRendering)
+	{
+		impl->Vk.vkCmdBeginRendering = (PFN_vkCmdBeginRendering)(void*)
+				impl->Vk.vkGetDeviceProcAddr(impl->Device, "vkCmdBeginRenderingKHR");
+		impl->Vk.vkCmdEndRendering = (PFN_vkCmdEndRendering)(void*)
+				impl->Vk.vkGetDeviceProcAddr(impl->Device, "vkCmdEndRenderingKHR");
+	}
 #undef IRR_VULKAN_TAKE
+	//! A driver that lists the commands without giving them draws with render passes
+	if (impl->UseDynamicRendering && (!impl->Vk.vkCmdBeginRendering ||
+			!impl->Vk.vkCmdEndRendering))
+		impl->Use13 = impl->UseDynamicRendering = impl->DynamicCull = false;
 
 	impl->Vk.vkGetDeviceQueue(impl->Device, impl->QueueFamily, 0, &impl->Queue);
 	if (fault.deviceFault)
@@ -2845,16 +2986,37 @@ bool CVulkanDriver::genericDriverInit()
 	for (VkFormat depth : depths)
 		if (!impl->DepthFormat && supports(depth, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT))
 			impl->DepthFormat = depth;
+	//! Shadow maps blend with min; one the device does not filter is sampled nearest
+	static constexpr VkFormat floats[VULKAN_FLOAT_FORMATS] = { VK_FORMAT_R16_SFLOAT,
+			VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R32_SFLOAT,
+			VK_FORMAT_R32G32_SFLOAT, VK_FORMAT_R32G32B32A32_SFLOAT };
+	for (u32 i = 0; i < VULKAN_FLOAT_FORMATS; ++i)
+		if (supports(floats[i], VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+				VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+				(textureNeeds & ~VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)))
+		{
+			impl->FloatFormats[i] = floats[i];
+			impl->FloatNearest[i] = !supports(floats[i],
+					VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
+		}
 
-	if (!impl->Use13)
+	if (!impl->UseDynamicRendering)
 	{
-		impl->Passes[0] = createPass(impl, false);
-		impl->Passes[1] = createPass(impl, true);
-		if (!impl->Passes[0] || !impl->Passes[1])
+		//! As Passes numbers them
+		static constexpr VkAttachmentLoadOp loads[5] = { VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+				VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_LOAD_OP_LOAD,
+				VK_ATTACHMENT_LOAD_OP_CLEAR };
+		for (u32 i = 0; i < 5; ++i)
+			impl->Passes[i] = createPass(impl, impl->ColorFormat, loads[i], i > 2);
+		if (std::count(std::begin(impl->Passes), std::end(impl->Passes), VK_NULL_HANDLE))
 		{
 			os::Printer::log("Could not create the Vulkan render passes", ELL_ERROR);
 			return false;
 		}
+		for (u32 i = 0; i < VULKAN_FLOAT_FORMATS * 2; ++i)
+			if (impl->FloatFormats[i / 2] && !(impl->FloatPasses[i / 2][i % 2] =
+					createPass(impl, impl->FloatFormats[i / 2], loads[3 + i % 2], true)))
+				impl->FloatFormats[i / 2] = VK_FORMAT_UNDEFINED;
 	}
 
 	const VkDescriptorSetLayoutBinding uniforms[2] = {
@@ -3004,7 +3166,8 @@ bool CVulkanDriver::genericDriverInit()
 			VK_API_VERSION_MAJOR(impl->Properties.apiVersion),
 			VK_API_VERSION_MINOR(impl->Properties.apiVersion),
 			VK_API_VERSION_PATCH(impl->Properties.apiVersion),
-			impl->Use13 ? "1.3" : version < VK_API_VERSION_1_1 ? "1.0" : "1.1", driverName, build,
+			impl->Use13 ? "1.3" : impl->UseDynamicRendering ? "1.1 dynamic" :
+			version < VK_API_VERSION_1_1 ? "1.0" : "1.1", driverName, build,
 			impl->Extent.width, impl->Extent.height, (u32)impl->Images.size(),
 			(s32)impl->ColorFormat,
 			(s32)impl->PresentMode, impl->Properties.vendorID, impl->Properties.deviceID,
@@ -3057,7 +3220,7 @@ static void bindPipeline(CVulkanDriver::SImpl* impl, VkPipeline pipeline)
 		return;
 	if (!impl->BoundPipeline)
 		impl->Vk.vkCmdPushConstants(impl->commands(), impl->Layout, VK_SHADER_STAGE_VERTEX_BIT,
-				0, sizeof(impl->Turn), &impl->Turn);
+				0, sizeof(impl->TargetTurn), &impl->TargetTurn);
 	impl->Vk.vkCmdBindPipeline(impl->commands(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	impl->BoundPipeline = pipeline;
 }
@@ -3167,7 +3330,8 @@ public:
 				const u32 binding = Program->Uniforms[i].Binding;
 				Textures.Views[binding] = texture->view();
 				Textures.Samplers[binding] = samplerFor(impl,
-						Driver->Material.TextureLayer[(u32)Layers[i]], Driver->Material.UseMipMaps);
+						Driver->Material.TextureLayer[(u32)Layers[i]], Driver->Material.UseMipMaps,
+						texture->nearest());
 			}
 			TexturesFor = impl->MaterialCounter;
 			LayersMoved = false;
@@ -3325,6 +3489,9 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 	for (SVulkanImage& image : impl->RetiredImages[next])
 		destroyImage(impl, image);
 	impl->RetiredImages[next].clear();
+	for (VkFramebuffer framebuffer : impl->RetiredFramebuffers[next])
+		impl->Vk.vkDestroyFramebuffer(impl->Device, framebuffer, nullptr);
+	impl->RetiredFramebuffers[next].clear();
 	for (const SVulkanTextureWrite& write : impl->Staged[next])
 		giveArenaRange(impl, write.Arena, write.Base, write.Bytes);
 	impl->Staged[next].clear();
@@ -3374,18 +3541,20 @@ bool CVulkanDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth,
 	}
 	impl->Started = true;
 
-	if (!beginEncoding((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth))
+	if (!acquireImage())
 	{
 		//! No image, as when minimised: drops the frame unsubmitted
 		impl->Vk.vkEndCommandBuffer(impl->commands());
 		impl->Started = false;
 		return false;
 	}
+	impl->Pending = SImpl::SPassStart{ (clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth };
+	impl->ScreenDrawn = false;
 	return true;
 }
 
 
-bool CVulkanDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
+bool CVulkanDriver::acquireImage()
 {
 	SImpl* impl = Impl;
 	//! A timeout drops the frame: the compositor holds every image
@@ -3439,42 +3608,96 @@ bool CVulkanDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 			return false;
 		}
 	}
+	return impl->HaveImage;
+}
+
+
+bool CVulkanDriver::beginEncoding(IRenderTarget* renderTarget, bool clearColor, SColor color,
+		f32 depth)
+{
+	SImpl* impl = Impl;
+	CVulkanRenderTarget* target = static_cast<CVulkanRenderTarget*>(renderTarget);
+	if (target && !target->complete())
+		return false;
+	const CVulkanTexture* colors = target ?
+			static_cast<const CVulkanTexture*>(target->texture()) : nullptr;
+	const CVulkanTexture* depths = target ?
+			static_cast<const CVulkanTexture*>(target->getDepthStencil()) : nullptr;
+	const VkImage image = target ? colors->targetImage() : impl->Images[impl->ImageIndex];
+	const VkImageView view = target ? colors->view() : impl->Views[impl->ImageIndex];
+	const VkImage depthImage = target ? depths->targetImage() : impl->Depth.Image;
+	const VkImageView depthView = target ? depths->view() : impl->Depth.View;
+	const VkExtent2D extent = target ? VkExtent2D{ colors->getSize().Width,
+			colors->getSize().Height } : impl->Extent;
+	const ECOLOR_FORMAT format = target ? colors->getColorFormat() : ECF_UNKNOWN;
+	const u32 floats = IImage::isFloatingPointFormat(format) ? format - ECF_R16F + 1 : 0;
+	//! A float target's passes that load and clear, as Passes[3] and [4]
+	VkRenderPass* const passes = floats ? impl->FloatPasses[floats - 1] : impl->Passes + 3;
+
+	if (target && !target->Framebuffer && !impl->UseDynamicRendering)
+	{
+		const VkImageView attachments[2] = { view, depthView };
+		const VkFramebufferCreateInfo framebuffer = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+				nullptr, 0, passes[1], 2, attachments, extent.width, extent.height, 1 };
+		if (const VkResult framed = impl->Vk.vkCreateFramebuffer(impl->Device, &framebuffer,
+				nullptr, &target->Framebuffer); framed != VK_SUCCESS)
+		{
+			reportFailure("vkCreateFramebuffer of a render target", framed);
+			target->Framebuffer = VK_NULL_HANDLE;
+			return false;
+		}
+	}
 
 	VkClearValue clears[2];
 	clears[0].color = { { color.getRed() / 255.0f, color.getGreen() / 255.0f,
 			color.getBlue() / 255.0f, color.getAlpha() / 255.0f } };
 	clears[1].depthStencil = { depth, 0 };
 
-	if (impl->Use13)
+	//! A render target keeps what it holds unless cleared, as does the screen after its first pass
+	const VkAttachmentLoadOp load = clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR :
+			target || impl->ScreenDrawn ? VK_ATTACHMENT_LOAD_OP_LOAD :
+			VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+	const VkImageLayout from = target ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL :
+			load == VK_ATTACHMENT_LOAD_OP_LOAD ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR :
+			VK_IMAGE_LAYOUT_UNDEFINED;
+	//! Render passes take the screen's image from undefined themselves
+	if (impl->UseDynamicRendering || from != VK_IMAGE_LAYOUT_UNDEFINED)
+		transition(impl, impl->commands(), image, from, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+
+	if (impl->UseDynamicRendering)
 	{
-		transition(impl, impl->commands(), impl->Images[impl->ImageIndex],
-				VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-		transition(impl, impl->commands(), impl->Depth.Image, VK_IMAGE_LAYOUT_UNDEFINED,
+		transition(impl, impl->commands(), depthImage, VK_IMAGE_LAYOUT_UNDEFINED,
 				VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-		const VkRenderingAttachmentInfo attachments[2] = {
-			{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, nullptr, impl->Views[impl->ImageIndex],
+		const VkRenderingAttachmentInfoKHR attachments[2] = {
+			{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR, nullptr, view,
 					VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-					VK_RESOLVE_MODE_NONE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED,
-					clearColor ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+					VK_RESOLVE_MODE_NONE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, load,
 					VK_ATTACHMENT_STORE_OP_STORE, clears[0] },
-			{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, nullptr, impl->Depth.View,
+			{ VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR, nullptr, depthView,
 					VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
 					VK_RESOLVE_MODE_NONE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED,
 					VK_ATTACHMENT_LOAD_OP_CLEAR,
 					VK_ATTACHMENT_STORE_OP_DONT_CARE, clears[1] } };
-		const VkRenderingInfo pass = { VK_STRUCTURE_TYPE_RENDERING_INFO, nullptr, 0,
-				{ {}, impl->Extent }, 1, 0, 1, &attachments[0], &attachments[1], nullptr };
+		const VkRenderingInfoKHR pass = { VK_STRUCTURE_TYPE_RENDERING_INFO_KHR, nullptr, 0,
+				{ {}, extent }, 1, 0, 1, &attachments[0], &attachments[1], nullptr };
 		impl->Vk.vkCmdBeginRendering(impl->commands(), &pass);
 	}
 	else
 	{
+		const u32 index = clearColor ? 1 : load == VK_ATTACHMENT_LOAD_OP_LOAD ? 2 : 0;
 		const VkRenderPassBeginInfo pass = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, nullptr,
-				impl->Passes[clearColor ? 1 : 0],
-				impl->Framebuffers[impl->ImageIndex], { {}, impl->Extent }, 2, clears };
+				target ? passes[clearColor ? 1 : 0] : impl->Passes[index],
+				target ? target->Framebuffer : impl->Framebuffers[impl->ImageIndex],
+				{ {}, extent }, 2, clears };
 		impl->Vk.vkCmdBeginRenderPass(impl->commands(), &pass, VK_SUBPASS_CONTENTS_INLINE);
 	}
 
 	impl->Encoding = true;
+	impl->ScreenDrawn = impl->ScreenDrawn || !target;
+	impl->TargetExtent = extent;
+	impl->TargetTurn = target ? 0 : impl->Turn;
+	impl->TargetImage = target ? image : VK_NULL_HANDLE;
+	impl->TargetFloat = floats;
 	impl->forgetBindings();
 	setViewPort(ViewPort);
 	return true;
@@ -3485,15 +3708,65 @@ static void endEncoding(CVulkanDriver::SImpl* impl)
 {
 	if (!impl->Encoding)
 		return;
-	if (impl->Use13)
+	if (impl->UseDynamicRendering)
 	{
 		impl->Vk.vkCmdEndRendering(impl->commands());
-		transition(impl, impl->commands(), impl->Images[impl->ImageIndex],
-				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		if (!impl->TargetImage)
+			transition(impl, impl->commands(), impl->Images[impl->ImageIndex],
+					VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 	}
 	else
 		impl->Vk.vkCmdEndRenderPass(impl->commands());
+	if (impl->TargetImage)
+		transition(impl, impl->commands(), impl->TargetImage,
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	impl->Encoding = false;
+}
+
+
+bool CVulkanDriver::openPass()
+{
+	SImpl* impl = Impl;
+	if (impl->Encoding)
+		return true;
+	if (!impl->Pending)
+		return false;
+
+	const SImpl::SPassStart start = *impl->Pending;
+	impl->Pending.reset();
+	if (!CurrentRenderTarget)
+		impl->ScreenClear.reset();
+	return beginEncoding(CurrentRenderTarget, start.ClearColor, start.Color, start.Depth);
+}
+
+
+void CVulkanDriver::leavePass()
+{
+	SImpl* impl = Impl;
+	if (impl->Pending && impl->Pending->ClearColor)
+	{
+		if (CurrentRenderTarget)
+			openPass();
+		else
+			impl->ScreenClear = impl->Pending;
+	}
+	impl->Pending.reset();
+	endEncoding(impl);
+}
+
+
+void CVulkanDriver::closePasses()
+{
+	SImpl* impl = Impl;
+	leavePass();
+	if (impl->HaveImage && !impl->ScreenDrawn)
+	{
+		const SImpl::SPassStart start = impl->ScreenClear.value_or(SImpl::SPassStart{ false,
+				SColor(0), 1.f });
+		beginEncoding(nullptr, start.ClearColor, start.Color, start.Depth);
+	}
+	impl->ScreenClear.reset();
+	endEncoding(impl);
 }
 
 
@@ -3517,6 +3790,8 @@ bool CVulkanDriver::endScene()
 	if (!impl->Started)
 		return false;
 
+	if (!impl->Submitted)
+		closePasses();
 	impl->Started = false;
 	if (!impl->Submitted && !submitFrame(impl))
 		return false;
@@ -3666,7 +3941,7 @@ IImage* CVulkanDriver::createScreenShot(video::ECOLOR_FORMAT format, video::E_RE
 			UINT64_MAX);
 
 	//! A turned image is read back as the screen, with width and height swapped
-	const u32* pixels = (const u32*)staging.Mapped;
+	u32* pixels = (u32*)staging.Mapped;
 	std::vector<u32> unturned;
 	if (impl->Turn)
 	{
@@ -3682,21 +3957,12 @@ IImage* CVulkanDriver::createScreenShot(video::ECOLOR_FORMAT format, video::E_RE
 			core::dimension2du(width, height);
 
 	//! ECF_A8R8G8B8 is B, G, R, A in memory; both start top left
-	IImage* image = new CImage(ECF_A8R8G8B8, size);
 	if (impl->ColorFormat == VK_FORMAT_R8G8B8A8_UNORM)
-		CColorConverter::convert_A8R8G8B8toA8B8G8R8(pixels, width * height, image->getData());
-	else
-		memcpy(image->getData(), pixels, width * height * 4);
+		CColorConverter::convert_A8R8G8B8toA8B8G8R8(pixels, width * height, pixels);
+	IImage* image = new CImage(format, size);
+	CColorConverter::convert_viaFormat(pixels, ECF_A8R8G8B8, width * height, image->getData(),
+			format);
 	destroyBuffer(impl, staging);
-
-	if (format != ECF_A8R8G8B8)
-	{
-		IImage* wanted = new CImage(format, image->getDimension());
-		CColorConverter::convert_viaFormat(image->getData(), ECF_A8R8G8B8,
-				(s32)(width * height), wanted->getData(), format);
-		image->drop();
-		return wanted;
-	}
 	return image;
 }
 #endif
@@ -3739,7 +4005,8 @@ bool CVulkanDriver::bindMaterialPipeline(E_VERTEX_TYPE vType, u32 topology)
 	{
 		if (texture->view())
 			textures.Views[0] = texture->view();
-		textures.Samplers[0] = samplerFor(impl, Material.TextureLayer[0], Material.UseMipMaps);
+		textures.Samplers[0] = samplerFor(impl, Material.TextureLayer[0], Material.UseMipMaps,
+				texture->nearest());
 	}
 	return bindTextures(impl, textures);
 }
@@ -3783,7 +4050,7 @@ void CVulkanDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 {
 	SImpl* impl = Impl;
 	SImpl::SMeshes::SLink* link = static_cast<SImpl::SMeshes::SLink*>(each);
-	if (!link || !meshToDraw(impl->Meshes, link, impl->Encoding))
+	if (!link || !meshToDraw(impl->Meshes, link, openPass()))
 		return;
 	const bool split = impl->Meshes.SplitPositions && link->VertexPool;
 	const u32 layout = (u32)link->VertexType << 1 | (split ? 1 : 0);
@@ -3840,7 +4107,7 @@ void CVulkanDriver::drawVertexPrimitiveList(const void* vertices, u32 vertexCoun
 	CNullDriver::drawVertexPrimitiveList(vertices, vertexCount, indexList, primitiveCount,
 			vType, pType, iType);
 
-	if (!impl->Encoding || !vertices || !indexList || !MaterialVisible)
+	if (!vertices || !indexList || !MaterialVisible || !openPass())
 		return;
 
 	if (pType == scene::EPT_LINES)
@@ -3874,9 +4141,9 @@ static core::rect<s32> turnRect(const CVulkanDriver::SImpl* impl, const core::re
 	const s32 width = (s32)impl->Extent.height, height = (s32)impl->Extent.width;
 	const core::position2d<s32>& a = r.UpperLeftCorner;
 	const core::position2d<s32>& b = r.LowerRightCorner;
-	if (impl->Turn > 0)
+	if (impl->TargetTurn > 0)
 		return core::rect<s32>(height - b.Y, a.X, height - a.Y, b.X);
-	if (impl->Turn < 0)
+	if (impl->TargetTurn < 0)
 		return core::rect<s32>(a.Y, width - b.X, b.Y, width - a.X);
 	return r;
 }
@@ -3885,7 +4152,8 @@ static core::rect<s32> turnRect(const CVulkanDriver::SImpl* impl, const core::re
 static void setScissor(CVulkanDriver::SImpl* impl, const core::rect<s32>& area)
 {
 	core::rect<s32> r = turnRect(impl, area);
-	r.clipAgainst(core::rect<s32>(0, 0, (s32)impl->Extent.width, (s32)impl->Extent.height));
+	r.clipAgainst(core::rect<s32>(0, 0, (s32)impl->TargetExtent.width,
+			(s32)impl->TargetExtent.height));
 	const VkRect2D rect = { { r.UpperLeftCorner.X, r.UpperLeftCorner.Y },
 			{ (u32)r.getWidth(), (u32)r.getHeight() } };
 	if (impl->BoundScissor && memcmp(&*impl->BoundScissor, &rect, sizeof(rect)) == 0)
@@ -3922,7 +4190,7 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 		const core::rect<s32>* clip, bool alpha, bool alphaChannel)
 {
 	SImpl* impl = Impl;
-	if (!impl->Encoding || !count)
+	if (!count || !openPass())
 		return;
 
 	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
@@ -3961,7 +4229,8 @@ void CVulkanDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads,
 		if (vulkan->view())
 			textures.Views[0] = vulkan->view();
 		const SMaterial& material = material2D();
-		textures.Samplers[0] = samplerFor(impl, material.TextureLayer[0], material.UseMipMaps);
+		textures.Samplers[0] = samplerFor(impl, material.TextureLayer[0], material.UseMipMaps,
+				vulkan->nearest());
 	}
 	//! Everything that can fail comes before the scissor narrows, so it is whole for the next draw
 	const u32 indexBytes = batch * 6 * (u32)sizeof(u16);
@@ -3992,7 +4261,7 @@ void CVulkanDriver::draw3DLine(const core::vector3df& start, const core::vector3
 		SColor color)
 {
 	SImpl* impl = Impl;
-	if (!impl->Encoding || !MaterialVisible)
+	if (!MaterialVisible || !openPass())
 		return;
 
 	S3DVertex line[4] = { S3DVertex(start.X, start.Y, start.Z, 0, 0, 1, color, 0, 0),
@@ -4225,10 +4494,10 @@ static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 		return false;
 	bindPipeline(impl, pipeline);
 	bindUniforms(impl, placed);
-	const VkViewport port = { 0.0f, 0.0f, (f32)impl->Extent.width, (f32)impl->Extent.height,
-			0.0f, 1.0f };
+	const VkViewport port = { 0.0f, 0.0f, (f32)impl->TargetExtent.width,
+			(f32)impl->TargetExtent.height, 0.0f, 1.0f };
 	impl->Vk.vkCmdSetViewport(impl->commands(), 0, 1, &port);
-	const VkRect2D whole = { {}, impl->Extent };
+	const VkRect2D whole = { {}, impl->TargetExtent };
 	impl->Vk.vkCmdSetScissor(impl->commands(), 0, 1, &whole);
 	countDraw(impl, 3);
 	impl->Vk.vkCmdDraw(impl->commands(), 3, 1, 0, 0);
@@ -4239,8 +4508,20 @@ static bool drawDepthClear(CVulkanDriver::SImpl* impl, f32 depth)
 void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 {
 	SImpl* impl = Impl;
-	if (!(flag & (ECBF_COLOR | ECBF_DEPTH)) || !impl->Encoding)
+	if (!(flag & (ECBF_COLOR | ECBF_DEPTH)))
 		return;
+	//! A pass not open yet starts with the clear
+	if (!impl->Encoding)
+	{
+		if (impl->Pending && (flag & ECBF_COLOR))
+		{
+			impl->Pending->ClearColor = true;
+			impl->Pending->Color = color;
+		}
+		if (impl->Pending && (flag & ECBF_DEPTH))
+			impl->Pending->Depth = depth;
+		return;
+	}
 
 	//! Clears the whole target, whatever the viewport
 	VkClearAttachment clears[2] = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, {} },
@@ -4249,7 +4530,7 @@ void CVulkanDriver::clearBuffers(u16 flag, SColor color, f32 depth, u8)
 			color.getBlue() / 255.0f, color.getAlpha() / 255.0f } };
 	clears[1].clearValue.depthStencil = { depth, 0 };
 	const u32 first = (flag & ECBF_COLOR) ? 0 : 1;
-	const VkClearRect whole = { { {}, impl->Extent }, 0, 1 };
+	const VkClearRect whole = { { {}, impl->TargetExtent }, 0, 1 };
 	if (!(first && impl->Clear.Modules[0] && impl->Clear.Modules[1] && drawDepthClear(impl, depth)))
 		impl->Vk.vkCmdClearAttachments(impl->commands(), ((flag & ECBF_DEPTH) ? 2 : 1) - first,
 				clears + first, 1, &whole);
@@ -4298,9 +4579,89 @@ core::dimension2du CVulkanDriver::getMaxTextureSize() const
 }
 
 
+ITexture* CVulkanDriver::addRenderTargetTexture(const core::dimension2d<u32>& size,
+		const io::path& name, const ECOLOR_FORMAT format)
+{
+	if (!Impl->Device || !fitsTexture(size) || (IImage::isFloatingPointFormat(format) &&
+			floatTarget(Impl, format) == ECF_UNKNOWN))
+		return nullptr;
+
+	CVulkanTexture* texture = new CVulkanTexture(name, size, format, this);
+	if (!texture->view())
+	{
+		texture->drop();
+		return nullptr;
+	}
+	addTexture(texture);
+	texture->drop();
+	return texture;
+}
+
+
+IRenderTarget* CVulkanDriver::addRenderTarget()
+{
+	CVulkanRenderTarget* target = new CVulkanRenderTarget(Impl);
+	RenderTargets.push_back(target);
+	return target;
+}
+
+
+bool CVulkanDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColor clearColor,
+		f32 clearDepth, u8)
+{
+	if (target && (target->getDriverType() != EDT_VULKAN ||
+			!static_cast<CVulkanRenderTarget*>(target)->complete()))
+	{
+		os::Printer::logOnce("Vulkan draws only into a render target of its own colour and depth "
+				"textures of one size", ELL_ERROR);
+		return false;
+	}
+
+	leavePass();
+	CurrentRenderTarget = target;
+	CurrentRenderTargetSize = target ? target->getTexture()[0]->getSize() :
+			core::dimension2d<u32>(0, 0);
+	const core::dimension2d<u32>& size = getCurrentRenderTargetSize();
+	ViewPort = core::rect<s32>(0, 0, (s32)size.Width, (s32)size.Height);
+
+	SImpl* impl = Impl;
+	if (impl->Started && !impl->Submitted)
+	{
+		impl->Pending = SImpl::SPassStart{ (clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth };
+		//! Nothing has drawn on the screen since its clear was asked for, so the clear still holds
+		if (!target && !impl->Pending->ClearColor && impl->ScreenClear)
+			impl->Pending = impl->ScreenClear;
+	}
+	return true;
+}
+
+
+bool CVulkanDriver::queryFeature(E_VIDEO_DRIVER_FEATURE feature) const
+{
+	switch (feature)
+	{
+	case EVDF_BILINEAR_FILTER:
+	case EVDF_BLEND_OPERATIONS:
+	case EVDF_BLEND_SEPARATE:
+	case EVDF_MULTITEXTURE:
+	case EVDF_RENDER_TO_TARGET:
+		return true;
+	case EVDF_MIP_MAP:
+	case EVDF_MIP_MAP_AUTO_UPDATE:
+		return Impl && (Impl->Mipmaps32 ||
+				(Impl->PackedR5G6B5 && Impl->MipmapsR5G6B5) ||
+				(Impl->PackedA1R5G5B5 && Impl->MipmapsA1R5G5B5));
+	case EVDF_RENDER_TO_FLOAT_TEXTURE:
+		return Impl && Impl->FloatFormats[0];
+	default:
+		return CDriverCommon::queryFeature(feature);
+	}
+}
+
+
 ITexture* CVulkanDriver::createDeviceDependentTexture(const io::path& name, IImage* image)
 {
-	if (!image || !Impl->Device)
+	if (!Impl->Device)
 		return nullptr;
 
 	return new CVulkanTexture(name, image, this, getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY));

@@ -131,6 +131,30 @@ static u32 maxTextureSide(MTL::Device* device)
 			device->supportsFamily(MTL::GPUFamilyMac1) ? 16384 : 8192;
 }
 
+//! Whether a sampler may filter textures of 32 bit floats; before macOS 11 only Mac GPUs, which do
+static bool filtersFloat32(MTL::Device* device)
+{
+	if (__builtin_available(macOS 11.0, *))
+		return device->supports32BitFloatFiltering();
+	return true;
+}
+
+//! The float colour formats a render target takes, invalid for the others
+static MTL::PixelFormat floatTargetFormat(ECOLOR_FORMAT format)
+{
+	static constexpr MTL::PixelFormat formats[ECF_A32B32G32R32F - ECF_R16F + 1] = {
+		MTL::PixelFormatR16Float,    // ECF_R16F
+		MTL::PixelFormatRG16Float,   // ECF_G16R16F
+		MTL::PixelFormatRGBA16Float, // ECF_A16B16G16R16F
+		MTL::PixelFormatR32Float,    // ECF_R32F
+		MTL::PixelFormatRG32Float,   // ECF_G32R32F
+		MTL::PixelFormatRGBA32Float, // ECF_A32B32G32R32F
+	};
+	if (format < ECF_R16F || format > ECF_A32B32G32R32F)
+		return MTL::PixelFormatInvalid;
+	return formats[format - ECF_R16F];
+}
+
 static NS::SharedPtr<NS::AutoreleasePool> newAutoreleasePool()
 {
 	return NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
@@ -145,7 +169,7 @@ class CMetalTexture : public CDriverTexture
 {
 public:
 	CMetalTexture(const io::path& name, IImage* image, MTL::CommandQueue* queue,
-			ECOLOR_FORMAT format, bool keepImage, const u64* frames,
+			ECOLOR_FORMAT format, bool keepImage, bool fits, const u64* frames,
 			SMetalMipmaps* mipmaps, std::vector<CMetalTexture*>* unmade)
 		: CDriverTexture(name, EDT_METAL, image, format, keepImage), Frames(frames),
 		Mipmaps(mipmaps), Queue(queue), Unmade(unmade)
@@ -153,20 +177,14 @@ public:
 		HasMipMaps = Mipmaps && (Size.Width > 1 || Size.Height > 1);
 
 		//! A texture of no size or larger than the device takes stays empty
-		const u32 largest = maxTextureSide(queue->device());
-		if (!Size.Width || !Size.Height || Size.Width > largest || Size.Height > largest)
+		if (!fits)
 			os::Printer::log(
 					"Metal leaves empty a texture of no size or larger than the device takes",
 					name.c_str(), ELL_ERROR);
 		else if (!make())
 		{
 			//! Without memory the pixels wait for a frame that has it
-			if (!Image)
-			{
-				Image = new CImage(ColorFormat, Size);
-				image->copyTo(Image);
-			}
-			Keep = keepImage;
+			waitForMemory(image, keepImage);
 			Unmade->push_back(this);
 			return;
 		}
@@ -198,19 +216,19 @@ public:
 			MTL::Device* device, bool memorylessDepth)
 		: CDriverTexture(name, EDT_METAL)
 	{
-		//! Colour is always BGRA8 and depth always 32 bit float
+		//! Colour is BGRA8 unless a float format is asked for, depth always 32 bit float
 		const bool depth = IImage::isDepthFormat(format);
-		OriginalColorFormat = format;
-		ColorFormat = depth ? format : ECF_A8R8G8B8;
-		OriginalSize = size;
-		Size = size;
-		Pitch = Size.Width * IImage::getBitsPerPixelFromFormat(ColorFormat) / 8;
+		const MTL::PixelFormat color = floatTargetFormat(format);
+		setFormatAndSize(format, depth || color != MTL::PixelFormatInvalid ? format : ECF_A8R8G8B8,
+				size);
 		IsRenderTarget = true;
+		Filterable = filtersFloat32(device) || (color != MTL::PixelFormatR32Float &&
+				color != MTL::PixelFormatRG32Float && color != MTL::PixelFormatRGBA32Float);
 
 		const NS::SharedPtr<NS::AutoreleasePool> pool = newAutoreleasePool();
 		MTL::TextureDescriptor* desc = MTL::TextureDescriptor::texture2DDescriptor(depth ?
-				MTL::PixelFormatDepth32Float : MTL::PixelFormatBGRA8Unorm, Size.Width, Size.Height,
-				false);
+				MTL::PixelFormatDepth32Float : (color != MTL::PixelFormatInvalid ? color :
+				MTL::PixelFormatBGRA8Unorm), Size.Width, Size.Height, false);
 		desc->setUsage(depth ? MTL::TextureUsageRenderTarget :
 				MTL::TextureUsageRenderTarget | MTL::TextureUsageShaderRead);
 		//! Every pass clears depth and keeps none of it
@@ -222,6 +240,9 @@ public:
 	}
 
 	MTL::Texture* handle() const { return Texture.get(); }
+
+	//! Whether a sampler may filter it
+	bool filterable() const { return Filterable; }
 
 	//! The texture a draw of this frame reads
 	MTL::Texture* drawn() const
@@ -340,44 +361,20 @@ private:
 	SMetalMipmaps* Mipmaps = nullptr;
 	//! The driver's queue, which also fills and reads a texture the processor can't see
 	MTL::CommandQueue* Queue = nullptr;
-	//! The driver's waiting textures, and whether the game keeps this one's image
+	//! The driver's waiting textures
 	std::vector<CMetalTexture*>* Unmade = nullptr;
-	bool Keep = false;
+	//! False for a 32 bit float target on a GPU that can't filter it
+	bool Filterable = true;
 };
 
 
-class CMetalRenderTarget : public IRenderTarget
+class CMetalRenderTarget : public CDriverRenderTarget
 {
 public:
-	CMetalRenderTarget(const core::dimension2d<u32>& size) : Size(size) { DriverType = EDT_METAL; }
+	CMetalRenderTarget(const core::dimension2d<u32>& size) : CDriverRenderTarget(EDT_METAL),
+		Size(size) {}
 
 	~CMetalRenderTarget() IRR_OVERRIDE { setTextures(nullptr, 0, nullptr, nullptr, 0); }
-
-	void setTextures(ITexture* const* textures, u32 numTextures, ITexture* depthStencil,
-			const E_CUBE_SURFACE*, u32) IRR_OVERRIDE
-	{
-		ITexture* color = numTextures && textures[0] &&
-				textures[0]->getDriverType() == EDT_METAL ? textures[0] : nullptr;
-		ITexture* depth = depthStencil && depthStencil->getDriverType() == EDT_METAL ?
-				depthStencil : nullptr;
-		//! Grab before drop: the new ones may be the old
-		if (color)
-			color->grab();
-		if (depth)
-			depth->grab();
-		if (Textures.size() && Textures[0])
-			Textures[0]->drop();
-		if (DepthStencil)
-			DepthStencil->drop();
-
-		Textures.set_used(color ? 1 : 0);
-		if (color)
-		{
-			Textures[0] = color;
-			Size = color->getSize();
-		}
-		DepthStencil = depth;
-	}
 
 	const core::dimension2d<u32>& getSize() const { return Size; }
 
@@ -388,6 +385,12 @@ public:
 	{ return DepthStencil ? static_cast<CMetalTexture*>(DepthStencil)->handle() : nullptr; }
 
 private:
+	void changed() IRR_OVERRIDE
+	{
+		if (texture())
+			Size = texture()->getSize();
+	}
+
 	core::dimension2d<u32> Size;
 };
 
@@ -485,8 +488,9 @@ struct SMetalShaderProgram
 	u32 ValueBytes = 0;
 	//! Whether Uniforms were filled by reflection
 	bool Reflected = false;
-	//! By blend, vertex type and colour mask, shared by every material of the program
-	NS::SharedPtr<MTL::RenderPipelineState> Pipelines[2][EVT_STANDARD_PACKED + 1][ECP_ALL + 1];
+	//! By target format, blend, vertex type and colour mask, shared by every material of the
+	//! program
+	std::unordered_map<u64, NS::SharedPtr<MTL::RenderPipelineState>> Pipelines;
 };
 
 
@@ -502,8 +506,8 @@ struct CMetalDriver::SImpl : SDriverFrames
 	//! Vertex layouts of the driver's and the game's programs
 	NS::SharedPtr<MTL::VertexDescriptor> Layouts[EVT_STANDARD_PACKED + 1];
 
-	//! By colour mask, blend, vType, alphaSource, texture and alpha test
-	std::unordered_map<u32, NS::SharedPtr<MTL::RenderPipelineState>> Pipelines;
+	//! By target format, colour mask, blend, vType, alphaSource, texture and alpha test
+	std::unordered_map<u64, NS::SharedPtr<MTL::RenderPipelineState>> Pipelines;
 	//! The game's function constants of the precompiled programs, from 16, and their values
 	struct SGameConstant
 	{
@@ -512,6 +516,8 @@ struct CMetalDriver::SImpl : SDriverFrames
 	};
 	core::array<SGameConstant> GameConstants;
 	NS::SharedPtr<MTL::FunctionConstantValues> GameConstantValues;
+	//! Colour format of the open pass
+	MTL::PixelFormat TargetFormat = MTL::PixelFormatBGRA8Unorm;
 
 	//! A sampler per set of layer settings in use
 	struct SSampler
@@ -572,6 +578,18 @@ struct CMetalDriver::SImpl : SDriverFrames
 
 	//! Whether a frame holds a slot in flight
 	bool Started = false;
+
+	//! A pass asked for and not open yet: the first draw opens it, and one nothing draws in only
+	//! clears
+	struct SPassStart
+	{
+		bool ClearColor;
+		SColor Color;
+		f32 Depth;
+	};
+	std::optional<SPassStart> Pending;
+	//! The screen's clear while no screen pass has opened since it was asked for
+	std::optional<SPassStart> ScreenClear;
 
 	MTL::RenderPipelineState* BoundPipeline = nullptr;
 	//! Renderer whose constants the encoder holds
@@ -640,6 +658,8 @@ struct CMetalDriver::SImpl : SDriverFrames
 
 	std::optional<MTL::CullMode> BoundCull;
 	std::optional<MTL::TriangleFillMode> BoundFill;
+	//! Depth bias and slope scale
+	std::optional<std::pair<f32, f32>> BoundBias;
 	std::optional<SDriverFog> Fog;
 
 	//! Slots whose pipeline the device refused, so it is not asked again
@@ -694,6 +714,12 @@ struct CMetalDriver::SImpl : SDriverFrames
 			Encoder->setTriangleFillMode(mode);
 	}
 
+	void bindDepthBias(f32 bias, f32 slope)
+	{
+		if (changed(BoundBias, std::make_pair(bias, slope)))
+			Encoder->setDepthBias(bias, slope, 0.0f);
+	}
+
 	//! Quad index buffer, grown to the largest batch
 	NS::SharedPtr<MTL::Buffer> QuadOrder;
 	u32 QuadOrderQuads = 0;
@@ -704,6 +730,7 @@ struct CMetalDriver::SImpl : SDriverFrames
 		BoundPipeline = nullptr; BoundDepth = nullptr; BoundTexture = nullptr;
 		BoundSampler = nullptr; BoundVertices = nullptr;
 		BoundCull.reset(); BoundFill.reset(); Fog.reset(); TwoDStanding = false;
+		BoundBias.reset();
 		BoundScissor.x = BoundScissor.y = BoundScissor.width = BoundScissor.height = 0;
 		BoundViewport = MTL::Viewport{ 0, 0, 0, 0, 0, 0 };
 		BoundConstants = nullptr;
@@ -760,7 +787,8 @@ static const MTL::BlendOperation METAL_BLEND_OPERATIONS[EBO_MAX_ALPHA + 1] = {
 
 
 static NS::SharedPtr<MTL::RenderPipelineDescriptor> describePipeline(MTL::Function* vertex,
-		MTL::Function* fragment, MTL::VertexDescriptor* layout, u32 blend, u32 planes)
+		MTL::Function* fragment, MTL::VertexDescriptor* layout, u32 blend, u32 planes,
+		MTL::PixelFormat target = MTL::PixelFormatBGRA8Unorm)
 {
 	NS::SharedPtr<MTL::RenderPipelineDescriptor> desc = NS::TransferPtr(
 			MTL::RenderPipelineDescriptor::alloc()->init());
@@ -770,7 +798,7 @@ static NS::SharedPtr<MTL::RenderPipelineDescriptor> describePipeline(MTL::Functi
 	desc->setDepthAttachmentPixelFormat(MTL::PixelFormatDepth32Float);
 
 	MTL::RenderPipelineColorAttachmentDescriptor* color = desc->colorAttachments()->object(0);
-	color->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
+	color->setPixelFormat(target);
 	color->setWriteMask(writeMaskFor(planes));
 	if (blend)
 	{
@@ -975,8 +1003,8 @@ static MTL::RenderPipelineState* pipelineFor(CMetalDriver::SImpl* impl, bool tex
 		return nullptr;
 
 	NS::SharedPtr<MTL::RenderPipelineState>& slot = impl->Pipelines
-			[planes << 28 | blend << 8 | (u32)vType << 4 | alphaSource << 2 |
-					(textured ? 2u : 0u) | (alphaTest ? 1u : 0u)];
+			[(u64)impl->TargetFormat << 32 | planes << 28 | blend << 8 | (u32)vType << 4 |
+					alphaSource << 2 | (textured ? 2u : 0u) | (alphaTest ? 1u : 0u)];
 	if (slot || brokenSlot(impl, &slot))
 		return slot.get();
 
@@ -997,7 +1025,7 @@ static MTL::RenderPipelineState* pipelineFor(CMetalDriver::SImpl* impl, bool tex
 	if (vertex)
 	{
 		const NS::SharedPtr<MTL::RenderPipelineDescriptor> desc = describePipeline(vertex.get(),
-				fragment.get(), impl->Layouts[vType].get(), blend, planes);
+				fragment.get(), impl->Layouts[vType].get(), blend, planes, impl->TargetFormat);
 		slot = newPipeline(impl, desc.get(), &failure);
 	}
 
@@ -1007,27 +1035,25 @@ static MTL::RenderPipelineState* pipelineFor(CMetalDriver::SImpl* impl, bool tex
 }
 
 
+//! filter false takes the nearest texels whatever the layer asks
 static MTL::SamplerState* samplerFor(CMetalDriver::SImpl* impl, const SMaterialLayer& layer,
-		bool mipmaps)
+		bool mipmaps, bool filter = true)
 {
-	const u32 key = (layer.BilinearFilter ? 1 : 0) | (layer.TrilinearFilter ? 2 : 0) |
-			(layer.AnisotropicFilter ? 4 : 0) |
-			((u32)layer.TextureWrapU << 3) | ((u32)layer.TextureWrapV << 7) |
-			(mipmaps ? 1 << 11 : 0);
+	const SDriverSampler sampler(layer, mipmaps, !filter);
+	const u32 key = sampler.key();
 	for (u32 i = 0; i < impl->Samplers.size(); ++i)
 		if (impl->Samplers[i].Key == key)
 			return impl->Samplers[i].State.get();
 
 	const NS::SharedPtr<MTL::SamplerDescriptor> desc = NS::TransferPtr(
 			MTL::SamplerDescriptor::alloc()->init());
-	const bool smooth = layer.BilinearFilter || layer.TrilinearFilter;
-	desc->setMinFilter(smooth ? MTL::SamplerMinMagFilterLinear : MTL::SamplerMinMagFilterNearest);
+	desc->setMinFilter(sampler.smooth() ? MTL::SamplerMinMagFilterLinear :
+			MTL::SamplerMinMagFilterNearest);
 	desc->setMagFilter(desc->minFilter());
 	//! A material without mipmaps reads level 0 of any texture
 	desc->setMipFilter(!mipmaps ? MTL::SamplerMipFilterNotMipmapped :
-			layer.TrilinearFilter ? MTL::SamplerMipFilterLinear : MTL::SamplerMipFilterNearest);
-	desc->setMaxAnisotropy(layer.AnisotropicFilter ?
-			core::clamp((u32)layer.AnisotropicFilter, 1u, 16u) : 1);
+			sampler.Trilinear ? MTL::SamplerMipFilterLinear : MTL::SamplerMipFilterNearest);
+	desc->setMaxAnisotropy(core::max_(sampler.Anisotropy, 1u));
 
 	//! Repeat, or clamp to edge for any other mode
 	desc->setSAddressMode(layer.TextureWrapU == ETC_REPEAT ?
@@ -1384,7 +1410,8 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 
 	updateDepthBuffer();
 
-	if (!beginEncoding((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth))
+	//! The drawable now, so a frame without one draws nothing
+	if (!CurrentRenderTarget && !acquireDrawable())
 	{
 		//! No drawable: gives the slot back and keeps RingIndex
 		Impl->Started = false;
@@ -1392,6 +1419,7 @@ bool CMetalDriver::beginScene(u16 clearFlag, SColor clearColor, f32 clearDepth, 
 		dispatch_semaphore_signal(Impl->Frames);
 		return false;
 	}
+	queuePass((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth);
 
 	//! Next ring slot; its last frame is done after the wait
 	Impl->RingIndex = (Impl->RingIndex + 1) % METAL_FRAMES_IN_FLIGHT;
@@ -1428,6 +1456,8 @@ bool CMetalDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 		const auto* texture = static_cast<const CMetalRenderTarget*>(CurrentRenderTarget);
 		pass->colorAttachments()->object(0)->setTexture(texture->color());
 		pass->depthAttachment()->setTexture(texture->depth());
+		Impl->TargetFormat = texture->color() ? texture->color()->pixelFormat() :
+				MTL::PixelFormatBGRA8Unorm;
 		//! Named by size in a GPU failure: the shadow map's is not the minimap's
 		const MTL::Texture* image = texture->color() ? texture->color() : texture->depth();
 		if (image)
@@ -1436,24 +1466,12 @@ bool CMetalDriver::beginEncoding(bool clearColor, SColor color, f32 depth)
 	}
 	else
 	{
-		if (!Impl->Drawable)
-		{
-			//! nextDrawable aborts the app on a layer of no size or past the GPU limit, as while
-			//! the window is not shown yet; the size may be NaN, hence the negated check
-			const CGSize size = Impl->Layer->drawableSize();
-			const double side = maxTextureSide(Impl->Device.get());
-			if (!(size.width >= 1 && size.height >= 1 && size.width <= side && size.height <= side))
-				return false;
-			Impl->Drawable = NS::RetainPtr(Impl->Layer->nextDrawable());
-			if (!Impl->Drawable)
-			{
-				reportFailure("nextDrawable");
-				return false;
-			}
-		}
+		if (!acquireDrawable())
+			return false;
 
 		pass->colorAttachments()->object(0)->setTexture(Impl->Drawable->texture());
 		pass->depthAttachment()->setTexture(Impl->Depth.get());
+		Impl->TargetFormat = MTL::PixelFormatBGRA8Unorm;
 	}
 
 	pass->colorAttachments()->object(0)->setLoadAction(clearColor ?
@@ -1487,9 +1505,75 @@ void CMetalDriver::endEncoding()
 }
 
 
+bool CMetalDriver::acquireDrawable()
+{
+	if (!Impl->Drawable)
+	{
+		//! nextDrawable aborts the app on a layer of no size or past the GPU limit, as while the
+		//! window is not shown yet; the size may be NaN, hence the negated check
+		const CGSize size = Impl->Layer->drawableSize();
+		const double side = maxTextureSide(Impl->Device.get());
+		if (!(size.width >= 1 && size.height >= 1 && size.width <= side && size.height <= side))
+			return false;
+		Impl->Drawable = NS::RetainPtr(Impl->Layer->nextDrawable());
+		if (!Impl->Drawable)
+		{
+			reportFailure("nextDrawable");
+			return false;
+		}
+	}
+	return true;
+}
+
+
+void CMetalDriver::queuePass(bool clearColor, SColor color, f32 depth)
+{
+	Impl->Pending = SImpl::SPassStart{ clearColor, color, depth };
+	//! Nothing has drawn on the screen since its clear was asked for, so the clear still holds
+	if (!CurrentRenderTarget && !clearColor && Impl->ScreenClear)
+		Impl->Pending = Impl->ScreenClear;
+}
+
+
+bool CMetalDriver::openPass()
+{
+	if (Impl->Encoder)
+		return true;
+	if (!Impl->Pending)
+		return false;
+
+	const SImpl::SPassStart start = *Impl->Pending;
+	Impl->Pending.reset();
+	if (!CurrentRenderTarget)
+		Impl->ScreenClear.reset();
+	return beginEncoding(start.ClearColor, start.Color, start.Depth);
+}
+
+
+void CMetalDriver::leavePass()
+{
+	if (Impl->Pending && Impl->Pending->ClearColor)
+	{
+		if (CurrentRenderTarget)
+			openPass();
+		else
+			Impl->ScreenClear = Impl->Pending;
+	}
+	Impl->Pending.reset();
+	endEncoding();
+}
+
+
 bool CMetalDriver::endScene()
 {
 	CNullDriver::endScene();
+	//! A screen nothing drew on still shows its clear
+	if (!CurrentRenderTarget && !Impl->Encoder && Impl->ScreenClear)
+		Impl->Pending = Impl->ScreenClear;
+	if (Impl->Pending && Impl->Pending->ClearColor)
+		openPass();
+	Impl->Pending.reset();
+	Impl->ScreenClear.reset();
 	endEncoding();
 
 	//! Releases what a failed beginScene left
@@ -1731,7 +1815,7 @@ public:
 
 			MTL::SamplerState* sampler =
 					samplerFor(impl, Driver->Material.TextureLayer[(u32)Layers[i]],
-					Driver->Material.UseMipMaps);
+					Driver->Material.UseMipMaps, !texture || texture->filterable());
 
 			//! Only slot 0 has a bind mark
 			if (u.Index == 0)
@@ -1748,15 +1832,18 @@ public:
 		return true;
 	}
 
-	//! The pipeline for a vertex type and colour mask, built on first use; the first build also
-	//! reflects the program
+	//! The pipeline for a vertex type and colour mask in the open pass, built on first use; the
+	//! first build also reflects the program
 	MTL::RenderPipelineState* pipelineFor(E_VERTEX_TYPE vType, u32 planes = ECP_ALL)
 	{
 		CMetalDriver::SImpl* impl = Driver->Impl;
 		if ((u32)vType > (u32)EVT_STANDARD_PACKED)
 			return nullptr;
-		NS::SharedPtr<MTL::RenderPipelineState>& slot =
-				Program->Pipelines[Blend ? 1 : 0][vType][planes];
+		//! The material's min takes over any factors, as on OpenGL
+		const u32 blend = Driver->Material.BlendOperation == EBO_MIN ?
+				(u32)EBO_MIN << 16 | (Blend & 0xFFFF) : Blend;
+		NS::SharedPtr<MTL::RenderPipelineState>& slot = Program->Pipelines[
+				(u64)impl->TargetFormat << 32 | blend << 8 | (u32)vType << 4 | planes];
 		if (slot || brokenSlot(impl, &slot))
 			return slot.get();
 
@@ -1775,8 +1862,8 @@ public:
 		}
 
 		const NS::SharedPtr<MTL::RenderPipelineDescriptor> desc = describePipeline(
-				Program->Vertex.get(), Program->Fragment.get(), impl->Layouts[vType].get(), Blend,
-				planes);
+				Program->Vertex.get(), Program->Fragment.get(), impl->Layouts[vType].get(), blend,
+				planes, impl->TargetFormat);
 		MTL::RenderPipelineReflection* reflection = nullptr;
 		slot = newPipeline(impl, desc.get(), &error, Program->Reflected ? nullptr : &reflection);
 		if (!slot)
@@ -1885,6 +1972,10 @@ bool CMetalDriver::bindMaterialPipeline(E_VERTEX_TYPE vType)
 
 	Impl->bindCull((MTL::CullMode)cullMode());
 	Impl->bindDepth(Impl->DepthStates[depthCompare()][depthWrite() ? 1 : 0].get());
+	//! glPolygonOffset(1, factor) back or (-1, -factor) forward, as COpenGLDriver sets it
+	const f32 side = !Material.PolygonOffsetFactor ? 0.0f :
+			(Material.PolygonOffsetDirection == EPO_BACK ? 1.0f : -1.0f);
+	Impl->bindDepthBias(side * Material.PolygonOffsetFactor, side);
 
 	//! A program without a pipeline draws with the material the game named for it
 	ProgramBound = ShaderRenderer && ShaderRenderer->bind(vType);
@@ -1969,7 +2060,7 @@ CNullDriver::SHWBufferLink* CMetalDriver::createHardwareBuffer(const scene::IMes
 void CMetalDriver::drawLink(CNullDriver::SHWBufferLink* each, u32& bound)
 {
 	SImpl::SMeshes::SLink* link = static_cast<SImpl::SMeshes::SLink*>(each);
-	if (!link || !meshToDraw(Impl->Meshes, link, Impl->Encoder.get()))
+	if (!link || !meshToDraw(Impl->Meshes, link, openPass()))
 		return;
 	const u32 layout = (u32)link->VertexType;
 	if (layout != bound)
@@ -2005,7 +2096,7 @@ void CMetalDriver::drawVertexPrimitiveList(const void* vertices, u32 vertexCount
 	CNullDriver::drawVertexPrimitiveList(vertices, vertexCount, indexList, primitiveCount,
 			vType, pType, iType);
 
-	if (!Impl->Encoder || !vertices || !indexList || !MaterialVisible)
+	if (!vertices || !indexList || !MaterialVisible || !openPass())
 		return;
 
 	if (pType == scene::EPT_LINES)
@@ -2054,7 +2145,7 @@ void CMetalDriver::bind2DState()
 void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, u32 count,
 		const core::rect<s32>* clip, bool alpha, bool alphaChannel)
 {
-	if (!Impl->Encoder || !count)
+	if (!count || !openPass())
 		return;
 
 	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
@@ -2127,7 +2218,7 @@ void CMetalDriver::drawQuads2D(const ITexture* texture, const S3DVertex* quads, 
 void CMetalDriver::draw3DLine(const core::vector3df& start, const core::vector3df& end,
 		SColor color)
 {
-	if (!Impl->Encoder || !MaterialVisible)
+	if (!MaterialVisible || !openPass())
 		return;
 
 	S3DVertex line[4] = { S3DVertex(start.X, start.Y, start.Z, 0, 0, 1, color, 0, 0),
@@ -2155,6 +2246,8 @@ void CMetalDriver::draw3DLine(const core::vector3df& start, const core::vector3d
 	//! No culling: the quad's winding follows the line's direction
 	Impl->bindCull(MTL::CullModeNone);
 	Impl->bindFill(MTL::TriangleFillModeFill);
+	//! OpenGL offsets only filled polygons, not lines
+	Impl->bindDepthBias(0.0f, 0.0f);
 	//! The material's depth test, not the 2D one
 	Impl->bindDepth(Impl->DepthStates[depthCompare()][depthWrite() ? 1 : 0].get());
 	bindDrawState();
@@ -2171,6 +2264,11 @@ bool CMetalDriver::addPrecompiledShader(const c8* name, const void* vertexProgra
 {
 	if (!name || !vertexProgram || !fragmentProgram || !vertexSize || !fragmentSize)
 		return false;
+
+	//! A name registered again keeps its first program
+	for (u32 i = 0; i < Programs.size(); ++i)
+		if (Programs[i]->Name == name)
+			return true;
 
 	const c8* vertex = (const c8*)vertexProgram;
 	const c8* fragment = (const c8*)fragmentProgram;
@@ -2232,10 +2330,7 @@ void CMetalDriver::setGameConstant(u32 id, u32 bits, u32 type)
 	{
 		Programs[i]->Vertex = NS::SharedPtr<MTL::Function>();
 		Programs[i]->Fragment = NS::SharedPtr<MTL::Function>();
-		for (auto& byBlend : Programs[i]->Pipelines)
-			for (auto& byType : byBlend)
-				for (auto& pipeline : byType)
-					pipeline = NS::SharedPtr<MTL::RenderPipelineState>();
+		Programs[i]->Pipelines.clear();
 	}
 	Impl->forgetBindings();
 }
@@ -2296,12 +2391,17 @@ core::dimension2du CMetalDriver::getMaxTextureSize() const
 ITexture* CMetalDriver::addRenderTargetTexture(const core::dimension2d<u32>& size,
 		const io::path& name, const ECOLOR_FORMAT format)
 {
-	//! Metal aborts on a texture descriptor of no size
-	if (!size.Width || !size.Height)
+	//! Metal aborts on a texture descriptor of no size or a side past the device limit
+	if (!fitsTexture(size))
 		return nullptr;
 
 	CMetalTexture* texture = new CMetalTexture(name, size, format, Impl->Device.get(),
 			Impl->PackedTextures);
+	if (!texture->handle())
+	{
+		texture->drop();
+		return nullptr;
+	}
 	addTexture(texture);
 	texture->drop();
 	return texture;
@@ -2326,7 +2426,7 @@ bool CMetalDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColo
 		return false;
 	}
 
-	endEncoding();
+	leavePass();
 
 	CurrentRenderTarget = target;
 	CurrentRenderTargetSize = target ? static_cast<CMetalRenderTarget*>(target)->getSize() :
@@ -2334,18 +2434,24 @@ bool CMetalDriver::setRenderTargetEx(IRenderTarget* target, u16 clearFlag, SColo
 	const core::dimension2d<u32>& size = getCurrentRenderTargetSize();
 	ActiveViewPort = core::rect<s32>(0, 0, (s32)size.Width, (s32)size.Height);
 
-	if (!Impl->Started)
-		return true;
-
-	return beginEncoding((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth);
+	if (Impl->Started)
+		queuePass((clearFlag & ECBF_COLOR) != 0, clearColor, clearDepth);
+	return true;
 }
 
 
 void CMetalDriver::clearBuffers(u16 flag, SColor, f32 depth, u8)
 {
 	//! Mid-pass only the depth is cleared, drawn over the whole target whatever the viewport
-	if (!(flag & ECBF_DEPTH) || !Impl->Encoder)
+	if (!(flag & ECBF_DEPTH))
 		return;
+	//! A pass not open yet starts with its depth cleared
+	if (!Impl->Encoder)
+	{
+		if (Impl->Pending)
+			Impl->Pending->Depth = depth;
+		return;
+	}
 
 	const core::dimension2d<u32>& target = getCurrentRenderTargetSize();
 	const core::rect<s32> kept = ActiveViewPort;
@@ -2355,6 +2461,7 @@ void CMetalDriver::clearBuffers(u16 flag, SColor, f32 depth, u8)
 	Impl->bindDepth(Impl->DepthStates[ECFN_ALWAYS][1].get());
 	Impl->bindCull(MTL::CullModeNone);
 	Impl->bindFill(MTL::TriangleFillModeFill);
+	Impl->bindDepthBias(0.0f, 0.0f);
 	setFullScissor(Impl, target);
 	Impl->Encoder->setVertexBytes(&depth, sizeof(f32), METAL_UNIFORM_INDEX);
 	Impl->Encoder->drawPrimitives(MTL::PrimitiveTypeTriangle, (NS::UInteger)0, (NS::UInteger)3);
@@ -2362,6 +2469,22 @@ void CMetalDriver::clearBuffers(u16 flag, SColor, f32 depth, u8)
 	Impl->TwoDStanding = false;
 
 	applyViewPort(kept);
+}
+
+
+bool CMetalDriver::queryFeature(E_VIDEO_DRIVER_FEATURE feature) const
+{
+	switch (feature)
+	{
+	case EVDF_RENDER_TO_TARGET:
+	case EVDF_BILINEAR_FILTER:
+	case EVDF_MIP_MAP:
+	case EVDF_RENDER_TO_FLOAT_TEXTURE:
+		return true;
+	default:
+		break;
+	}
+	return CDriverCommon::queryFeature(feature);
 }
 
 
@@ -2381,14 +2504,11 @@ void CMetalDriver::OnResize(const core::dimension2d<u32>& size)
 
 ITexture* CMetalDriver::createDeviceDependentTexture(const io::path& name, IImage* image)
 {
-	if (!image)
-		return nullptr;
-
 	return new CMetalTexture(name, image, Impl->Queue.get(),
 			textureFormatFor(this, Impl->PackedTextures, image->getColorFormat()),
-			getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY), &Impl->FrameCounter,
-			getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) ? &Impl->Mipmaps : nullptr,
-			&Impl->Unmade);
+			getTextureCreationFlag(ETCF_ALLOW_MEMORY_COPY), fitsTexture(image->getDimension()),
+			&Impl->FrameCounter,
+			getTextureCreationFlag(ETCF_CREATE_MIP_MAPS) ? &Impl->Mipmaps : nullptr, &Impl->Unmade);
 }
 
 

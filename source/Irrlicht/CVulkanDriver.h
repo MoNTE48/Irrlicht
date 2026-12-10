@@ -43,6 +43,7 @@ public:
 	bool endScene() IRR_OVERRIDE;
 
 	void setMaterial(const SMaterial& material) IRR_OVERRIDE;
+	bool queryFeature(E_VIDEO_DRIVER_FEATURE feature) const IRR_OVERRIDE;
 	void setViewPort(const core::rect<s32>& area, bool clipToRenderTarget = true) IRR_OVERRIDE;
 
 	void drawVertexPrimitiveList(const void* vertices, u32 vertexCount,
@@ -73,6 +74,15 @@ public:
 	E_DRIVER_TYPE getDriverType() const IRR_OVERRIDE { return EDT_VULKAN; }
 	core::dimension2du getMaxTextureSize() const IRR_OVERRIDE;
 
+	ITexture* addRenderTargetTexture(const core::dimension2d<u32>& size,
+			const io::path& name, const ECOLOR_FORMAT format = ECF_UNKNOWN) IRR_OVERRIDE;
+
+	IRenderTarget* addRenderTarget() IRR_OVERRIDE;
+
+	bool setRenderTargetEx(IRenderTarget* target, u16 clearFlag,
+			SColor clearColor = SColor(255,0,0,0), f32 clearDepth = 1.f,
+			u8 clearStencil = 0) IRR_OVERRIDE;
+
 	bool addPrecompiledShaderLibrary(const void* data, u32 size) IRR_OVERRIDE;
 
 	bool addPrecompiledShader(const c8* name, const void* vertexProgram, u32 vertexSize,
@@ -95,8 +105,21 @@ private:
 
 	void setGameConstant(u32 id, u32 bits);
 
-	//! Opens the pass with depth cleared, acquiring a swapchain image if needed
-	bool beginEncoding(bool clearColor, SColor color, f32 depth);
+	//! Takes the frame's swapchain image, false without one
+	bool acquireImage();
+
+	//! Opens a pass on the render target, none for the screen, with depth cleared
+	bool beginEncoding(IRenderTarget* renderTarget, bool clearColor, SColor color, f32 depth);
+
+	//! Opens the pass asked for if none is open; false without one
+	bool openPass();
+
+	//! Ends the open pass; a clear asked for and never drawn still clears a render target, or
+	//! waits for the screen's next pass
+	void leavePass();
+
+	//! Ends the frame's passes; the swapchain image gets one even if nothing drew on it
+	void closePasses();
 
 	bool bindMaterialPipeline(E_VERTEX_TYPE vType, u32 topology);
 

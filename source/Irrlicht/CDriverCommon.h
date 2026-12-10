@@ -11,6 +11,7 @@
 #include "IMaterialRenderer.h"
 #include "IMaterialRendererServices.h"
 #include "IReadFile.h"
+#include "IRenderTarget.h"
 #include "IShaderConstantSetCallBack.h"
 #include "S3DVertex.h"
 #include "SColor.h"
@@ -148,6 +149,28 @@ inline u32 blendFor(E_MATERIAL_TYPE type)
 	return type == EMT_TRANSPARENT_ALPHA_CHANNEL ||
 			type == EMT_ONETEXTURE_BLEND ? DRIVER_BLEND_ALPHA : 0;
 }
+
+//! The sampler a material layer asks for; nearest takes the nearest texels whatever it asks
+struct SDriverSampler
+{
+	SDriverSampler(const SMaterialLayer& layer, bool mipmaps, bool nearest) :
+			Bilinear(layer.BilinearFilter && !nearest),
+			Trilinear(layer.TrilinearFilter && !nearest), Mipmaps(mipmaps),
+			Anisotropy(nearest ? 0 : core::min_((u32)layer.AnisotropicFilter, 16u)),
+			WrapU(layer.TextureWrapU), WrapV(layer.TextureWrapV)
+	{
+	}
+
+	bool smooth() const { return Bilinear || Trilinear; }
+	u32 key() const
+	{
+		return (Bilinear ? 1 : 0) | (Trilinear ? 2 : 0) | (Mipmaps ? 4 : 0) | (WrapU << 3) |
+				(WrapV << 7) | (Anisotropy << 16);
+	}
+
+	bool Bilinear, Trilinear, Mipmaps;
+	u32 Anisotropy, WrapU, WrapV;
+};
 
 
 //! Chunk sizes of the shared mesh pools: powers of 2 and 1.5 times them
@@ -597,16 +620,33 @@ protected:
 			bool keep)
 		: CDriverTexture(name, driver)
 	{
-		OriginalColorFormat = image->getColorFormat();
-		ColorFormat = format;
-		OriginalSize = image->getDimension();
-		Size = OriginalSize;
-		Pitch = Size.Width * IImage::getBitsPerPixelFromFormat(ColorFormat) / 8;
+		setFormatAndSize(image->getColorFormat(), format, image->getDimension());
 		if (keep || OriginalColorFormat != ColorFormat)
 		{
 			Image = new CImage(ColorFormat, Size);
 			image->copyTo(Image);
 		}
+	}
+
+	void setFormatAndSize(ECOLOR_FORMAT original, ECOLOR_FORMAT format,
+			const core::dimension2du& size)
+	{
+		OriginalColorFormat = original;
+		ColorFormat = format;
+		OriginalSize = size;
+		Size = size;
+		Pitch = Size.Width * IImage::getBitsPerPixelFromFormat(ColorFormat) / 8;
+	}
+
+	//! Keeps a copy of the pixels till the texture gets memory
+	void waitForMemory(IImage* image, bool keep)
+	{
+		if (!Image)
+		{
+			Image = new CImage(ColorFormat, Size);
+			image->copyTo(Image);
+		}
+		Keep = keep;
 	}
 
 	//! Drops the copy of the first upload unless the game keeps it
@@ -629,6 +669,48 @@ protected:
 	//! Copy from lock to unlock of a texture that keeps no image
 	IImage* Locked = nullptr;
 	bool LockReadOnly = false;
+	//! Whether the game keeps the image, for a texture that waits for memory
+	bool Keep = false;
+};
+
+
+//! A target of one colour texture and a depth one, both of the driver
+class CDriverRenderTarget : public IRenderTarget
+{
+public:
+	void setTextures(ITexture* const* textures, u32 numTextures, ITexture* depthStencil,
+			const E_CUBE_SURFACE*, u32) IRR_OVERRIDE
+	{
+		ITexture* color = numTextures && textures[0] &&
+				textures[0]->getDriverType() == DriverType ? textures[0] : nullptr;
+		ITexture* depth = depthStencil && depthStencil->getDriverType() == DriverType ?
+				depthStencil : nullptr;
+		if (color == texture() && depth == DepthStencil)
+			return;
+		//! Grab before drop: the new ones may be the old
+		if (color)
+			color->grab();
+		if (depth)
+			depth->grab();
+		if (texture())
+			Textures[0]->drop();
+		if (DepthStencil)
+			DepthStencil->drop();
+
+		Textures.set_used(color ? 1 : 0);
+		if (color)
+			Textures[0] = color;
+		DepthStencil = depth;
+		changed();
+	}
+
+	ITexture* texture() const { return Textures.size() ? Textures[0] : nullptr; }
+
+protected:
+	CDriverRenderTarget(E_DRIVER_TYPE driver) { DriverType = driver; }
+
+	//! Called after the textures change
+	virtual void changed() {}
 };
 
 
@@ -1094,6 +1176,14 @@ public:
 	}
 
 protected:
+	//! Whether a texture of this size can be made: of some size and within the limit
+	bool fitsTexture(const core::dimension2du& size) const
+	{
+		const core::dimension2du largest = getMaxTextureSize();
+		return size.Width && size.Height && size.Width <= largest.Width &&
+				size.Height <= largest.Height;
+	}
+
 	//! Draws a link, binding the state first unless bound is its vertex layout; bound is the
 	//! layout bound last, ~0u for none
 	virtual void drawLink(SHWBufferLink* link, u32& bound) = 0;
