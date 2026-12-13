@@ -303,6 +303,9 @@ namespace video
 	class SMaterial
 	{
 	public:
+		SMaterial(const SMaterial& other) = default;
+		[[gnu::noinline]] SMaterial& operator=(const SMaterial& other) = default;
+
 		//! Default constructor. Creates a solid, lit material with white colors
 		SMaterial()
 		: MaterialType(EMT_SOLID), AmbientColor(255,255,255,255), DiffuseColor(255,255,255,255),

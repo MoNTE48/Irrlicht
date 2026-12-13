@@ -63,7 +63,7 @@ public:
 	enough space is available. Setting this flag to false can speed up
 	array usage, but may use more memory than required by the data.
 	*/
-	void reallocate(u32 new_size, bool canShrink=true)
+	[[gnu::noinline]] void reallocate(u32 new_size, bool canShrink=true)
 	{
 		if (allocated==new_size)
 			return;
@@ -129,7 +129,7 @@ public:
 	/**
 	\param element: Element to be inserted
 	\param index: Where position to insert the new element. */
-	void insert(const T& element, u32 index=0)
+	[[gnu::noinline]] void insert(const T& element, u32 index=0)
 	{
 		IRR_DEBUG_BREAK_IF(index>used) // access violation
 

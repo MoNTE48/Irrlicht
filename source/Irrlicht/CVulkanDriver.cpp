@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -264,10 +265,19 @@ struct SVulkanShaderProgram : SDriverProgram
 };
 
 
+//! Most ids of a stage, so a broken header takes 6 MB at most; an optimized stage may number more
+//! ids than it has words
+static constexpr u32 VULKAN_STAGE_IDS = 0xffff;
+
+
 //! Locations of a stage's inputs, a bit each; a matrix takes one per column
 static u32 inputLocations(const u32* words, size_t count)
 {
-	std::unordered_map<u32, u32> locations, columns;
+	if (count < 5 || words[3] > VULKAN_STAGE_IDS)
+		return ~0u;
+	//! By id: its location plus 1, 0 for none, and its columns
+	std::vector<std::pair<u32, u32>> ids(words[3] + 1);
+	const auto at = [&ids](u32 id) -> auto& { return ids[id < ids.size() ? id : 0]; };
 	u32 inputs = 0;
 	for (size_t i = 5; i < count;)
 	{
@@ -278,16 +288,15 @@ static u32 inputLocations(const u32* words, size_t count)
 		//! Location decorations, matrix and pointer types, then Input variables
 		const u32 op = w[0] & 0xffff;
 		if (op == 71 && length > 3 && w[2] == 30)
-			locations[w[1]] = w[3];
+			at(w[1]).first = w[3] + 1;
 		else if (op == 24 && length > 3)
-			columns[w[1]] = w[3];
+			at(w[1]).second = w[3];
 		else if (op == 32 && length > 3)
-			columns[w[1]] = columns[w[3]];
-		else if (op == 59 && length > 3 && w[3] == 1)
-			if (const auto found = locations.find(w[2]); found != locations.end())
-				for (u32 l = found->second, end = l + core::max_(columns[w[1]], 1u);
-						l < end && l < 32; ++l)
-					inputs |= 1u << l;
+			at(w[1]).second = at(w[3]).second;
+		else if (op == 59 && length > 3 && w[3] == 1 && at(w[2]).first)
+			for (u32 l = at(w[2]).first - 1, end = l + core::max_(at(w[1]).second, 1u);
+					l < end && l < 32; ++l)
+				inputs |= 1u << l;
 		i += length;
 	}
 	return inputs;
@@ -299,23 +308,41 @@ static u32 inputLocations(const u32* words, size_t count)
 static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgram* program,
 		u32& textures)
 {
-	if (words.size() < 5 || words[0] != 0x07230203)
+	if (words.size() < 5 || words[0] != 0x07230203 || words[3] > VULKAN_STAGE_IDS)
 		return false;
 
-	struct SType
+	struct SMember
+	{
+		u32 Type = 0;
+		u32 Offset = 0;
+		u32 MatrixStride = 16;
+		std::string Name;
+	};
+	//! What the module says of an id; Binding and Set are where their words are, 0 for none
+	struct SId
 	{
 		u32 Op = 0;
 		u32 A = 0;
 		u32 B = 0;
-		std::vector<u32> Members;
+		u32 ArrayStride = 0;
+		u32 Constant = 0;
+		size_t Binding = 0;
+		size_t Set = 0;
+		std::string Name;
+		std::vector<SMember> Members;
 	};
-
-	std::unordered_map<u32, std::string> names;
-	std::unordered_map<u64, std::string> memberNames;
-	std::unordered_map<u64, u32> memberOffsets, matrixStrides;
-	std::unordered_map<u32, u32> arrayStrides, constants;
-	std::unordered_map<u32, SType> types;
-	std::unordered_map<u32, size_t> bindings, sets;
+	//! Ids are numbered from 1; 0 stands for those past the end
+	std::vector<SId> ids(words[3] + 1);
+	const auto at = [&ids](u32 id) -> SId& { return ids[id < ids.size() ? id : 0]; };
+	const auto member = [&at, &words](u32 id, u32 index) -> SMember&
+	{
+		std::vector<SMember>& members = at(id).Members;
+		//! A struct lists its members in words, so a larger index is broken
+		index = core::min_(index, (u32)words.size());
+		if (members.size() <= index)
+			members.resize(index + 1);
+		return members[index];
+	};
 	std::vector<std::pair<u32, u32> > variables;
 
 	for (size_t i = 5; i < words.size();)
@@ -330,38 +357,41 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 		{
 		case 5: // OpName
 			if (count > 2)
-				names[w[1]] = std::string((const char*)(w + 2),
+				at(w[1]).Name.assign((const char*)(w + 2),
 						strnlen((const char*)(w + 2), (count - 2) * 4));
 			break;
 		case 6: // OpMemberName
 			if (count > 3)
-				memberNames[((u64)w[1] << 32) | w[2]] =
-						std::string((const char*)(w + 3),
+				member(w[1], w[2]).Name.assign((const char*)(w + 3),
 						strnlen((const char*)(w + 3), (count - 3) * 4));
 			break;
 		case 71: // OpDecorate
 			if (count > 3 && w[2] == 33)
-				bindings[w[1]] = i + 3;
+				at(w[1]).Binding = i + 3;
 			else if (count > 3 && w[2] == 34)
-				sets[w[1]] = i + 3;
+				at(w[1]).Set = i + 3;
 			else if (count > 3 && w[2] == 6)
-				arrayStrides[w[1]] = w[3];
+				at(w[1]).ArrayStride = w[3];
 			break;
 		case 72: // OpMemberDecorate
 			if (count > 4 && w[3] == 35)
-				memberOffsets[((u64)w[1] << 32) | w[2]] = w[4];
+				member(w[1], w[2]).Offset = w[4];
 			else if (count > 4 && w[3] == 7)
-				matrixStrides[((u64)w[1] << 32) | w[2]] = w[4];
+				member(w[1], w[2]).MatrixStride = w[4];
 			break;
 		case 20: case 21: case 22: case 23: case 24: case 25: case 26: case 27: case 28: case 32:
-			types[w[1]] = { op, count > 2 ? w[2] : 0, count > 3 ? w[3] : 0, {} };
+			at(w[1]).Op = op;
+			at(w[1]).A = count > 2 ? w[2] : 0;
+			at(w[1]).B = count > 3 ? w[3] : 0;
 			break;
 		case 30: // OpTypeStruct
-			types[w[1]] = { op, 0, 0, std::vector<u32>(w + 2, w + count) };
+			at(w[1]).Op = op;
+			for (u32 m = 2; m < count; ++m)
+				member(w[1], m - 2).Type = w[m];
 			break;
 		case 43: // OpConstant
 			if (count > 3)
-				constants[w[2]] = w[3];
+				at(w[2]).Constant = w[3];
 			break;
 		case 59: // OpVariable
 			variables.emplace_back(w[1], w[2]);
@@ -374,18 +404,19 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 
 	for (const auto [pointerId, id] : variables)
 	{
-		const SType& pointer = types[pointerId];
+		const SId& pointer = at(pointerId);
 		if (pointer.Op != 32)
 			continue;
 
 		//! Only uniform blocks and textures
-		const SType& pointee = types[pointer.B];
+		const SId& pointee = at(pointer.B);
+		const SId& variable = at(id);
 		const bool block = pointer.A == 2 && pointee.Op == 30;
 		if (!block && (pointer.A != 0 || pointee.Op != 27))
 			continue;
 
 		//! -R gathers the loose constants into a block without a name; a named block has one
-		const bool named = block && !names[id].empty();
+		const bool named = block && !variable.Name.empty();
 		if (named && (stage != 0 || program->BlockBytes[2] || pointee.Members.size() != 1))
 			return false;
 		const u32 index = named ? 2 : stage;
@@ -393,30 +424,27 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 		//! in every program
 		const u32 slot = stage ? textures : VULKAN_LAYERS - 1 - textures;
 
-		if (const auto binding = bindings.find(id); binding != bindings.end())
-			words[binding->second] = block ? 0 : slot;
-		if (const auto set = sets.find(id); set != sets.end())
-			words[set->second] = named ? 3 : block ? stage : 2;
+		if (variable.Binding)
+			words[variable.Binding] = block ? 0 : slot;
+		if (variable.Set)
+			words[variable.Set] = named ? 3 : block ? stage : 2;
 
 		if (block)
 		{
 			u32 bytes = 0;
-			for (u32 m = 0; m < (u32)pointee.Members.size(); ++m)
+			for (const SMember& m : pointee.Members)
 			{
-				const u64 key = ((u64)pointer.B << 32) | m;
 				//! A named block's array goes by the block's name, as Metal names it
-				SVulkanUniform u{ named ? names[id] : memberNames[key], index,
-						memberOffsets[key] };
+				SVulkanUniform u{ named ? variable.Name : m.Name, index, m.Offset };
 
-				u32 typeId = pointee.Members[m];
-				if (types[typeId].Op == 28)
+				const SId& type = at(m.Type);
+				if (type.Op == 28)
 				{
-					u.Elements = constants[types[typeId].B];
-					u.Stride = arrayStrides[typeId];
-					typeId = types[typeId].A;
+					u.Elements = at(type.B).Constant;
+					u.Stride = type.ArrayStride;
 				}
 
-				const SType& base = types[typeId];
+				const SId& base = type.Op == 28 ? at(type.A) : type;
 				u32 elementBytes = 4;
 				if (base.Op == 22 || base.Op == 21 || base.Op == 20)
 					u.Components = 1;
@@ -427,9 +455,9 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 				}
 				else if (base.Op == 24)
 				{
-					const u32 column = types[base.A].Op == 23 ? types[base.A].B : 1;
+					const u32 column = at(base.A).Op == 23 ? at(base.A).B : 1;
 					u.Columns = base.B;
-					u.ColumnStride = matrixStrides.count(key) ? matrixStrides[key] : 16;
+					u.ColumnStride = m.MatrixStride;
 					u.Components = column * base.B;
 					elementBytes = u.ColumnStride * (base.B - 1) + 4 * column;
 				}
@@ -447,7 +475,7 @@ static bool reflectStage(std::vector<u32>& words, u32 stage, SVulkanShaderProgra
 		}
 		else
 		{
-			SVulkanUniform u{ names[id], stage };
+			SVulkanUniform u{ variable.Name, stage };
 			u.Texture = true;
 			u.Binding = slot;
 			++textures;
@@ -610,7 +638,7 @@ struct CVulkanDriver::SImpl : SDriverFrames
 		VkShaderModule Module = VK_NULL_HANDLE;
 	};
 	//! Library stages by name, and every module made from them
-	std::unordered_map<std::string, SStage> Modules;
+	std::map<std::string, SStage> Modules;
 	std::vector<VkShaderModule> StageModules;
 
 	//! What a frame in flight records into and waits on
@@ -2517,6 +2545,17 @@ CVulkanDriver::~CVulkanDriver()
 }
 
 
+//! A function by its name; device functions come from the device, which skips the loader's dispatch
+static void* takeFunction(const CVulkanDriver::SImpl* impl, const c8* name)
+{
+	void* const taken = (void*)(impl->Device ? impl->Vk.vkGetDeviceProcAddr(impl->Device, name) :
+			impl->Vk.vkGetInstanceProcAddr(impl->Instance, name));
+	if (!taken)
+		os::Printer::log("Vulkan lacks", name, ELL_ERROR);
+	return taken;
+}
+
+
 bool CVulkanDriver::genericDriverInit()
 {
 	SImpl* impl = Impl;
@@ -2529,16 +2568,9 @@ bool CVulkanDriver::genericDriverInit()
 		return false;
 	}
 
-	//! Device functions come from the device, which skips the loader's dispatch
 #define IRR_VULKAN_TAKE(name) \
-	impl->Vk.name = (decltype(impl->Vk.name))(void*)(impl->Device ? \
-			impl->Vk.vkGetDeviceProcAddr(impl->Device, #name) : \
-			impl->Vk.vkGetInstanceProcAddr(impl->Instance, #name)); \
-	if (!impl->Vk.name) \
-	{ \
-		os::Printer::log("Vulkan lacks", #name, ELL_ERROR); \
-		return false; \
-	}
+	if (!(impl->Vk.name = (decltype(impl->Vk.name))takeFunction(impl, #name))) \
+		return false;
 	IRR_VULKAN_GLOBAL(IRR_VULKAN_TAKE)
 
 	u32 count = 0;

@@ -327,7 +327,7 @@ public:
 
 
 	//! Assignment operator
-	string<T,TAlloc>& operator=(const string<T,TAlloc>& other)
+	[[gnu::noinline]] string<T,TAlloc>& operator=(const string<T,TAlloc>& other)
 	{
 		if (this == &other)
 			return *this;
@@ -358,7 +358,7 @@ public:
 
 	//! Assignment operator for strings, ASCII and Unicode
 	template <class B>
-	string<T,TAlloc>& operator=(const B* const c)
+	[[gnu::noinline]] string<T,TAlloc>& operator=(const B* const c)
 	{
 		if (!c)
 		{
@@ -679,7 +679,7 @@ public:
 
 	//! Appends a string to this string
 	/** \param other: String to append. */
-	string<T,TAlloc>& append(const string<T,TAlloc>& other)
+	[[gnu::noinline]] string<T,TAlloc>& append(const string<T,TAlloc>& other)
 	{
 		if (other.size() == 0)
 			return *this;

@@ -888,10 +888,13 @@ private:
 						room += pool->room();
 
 				std::vector<SPool*> sparse(open[1]);
-				std::sort(sparse.begin(), sparse.end(),
-						[](const SPool* a, const SPool* b) { return a->Used < b->Used; });
-				for (SPool* pool : sparse)
+				//! Few pools go at a time, and std::sort takes 3 KB of code here
+				while (!sparse.empty())
 				{
+					const auto least = std::min_element(sparse.begin(), sparse.end(),
+							[](const SPool* a, const SPool* b) { return a->Used < b->Used; });
+					SPool* pool = *least;
+					sparse.erase(least);
 					if (room < pool->room() + pool->Used ||
 							moving + pool->Used * pool->Chunk > TStore::DrainBytes)
 						break;
@@ -1811,8 +1814,12 @@ public:
 		Matrices[state] = mat;
 	}
 
+	//! Texture matrices are the material's, whatever setTransform was given
 	const core::matrix4& getTransform(E_TRANSFORMATION_STATE state) const IRR_OVERRIDE
-	{ return Matrices[state]; }
+	{
+		return state < ETS_TEXTURE_0 ? Matrices[state] :
+				Material.getTextureMatrix(state - ETS_TEXTURE_0);
+	}
 
 	const wchar_t* getName() const IRR_OVERRIDE { return Name.c_str(); }
 	ECOLOR_FORMAT getColorFormat() const IRR_OVERRIDE { return ECF_R8G8B8; }
@@ -1873,12 +1880,9 @@ public:
 	{
 		Material = material;
 		OverrideMaterial.apply(Material);
-		//! Texture matrices, readable through getTransform
-		for (u32 i = 0; i < MATERIAL_MAX_TEXTURES_USED; ++i)
-			Matrices[ETS_TEXTURE_0 + i] = Material.getTextureMatrix(i);
 
 		ShaderRenderer = Material.MaterialType < ShaderMaterials.size() ?
-				ShaderMaterials[Material.MaterialType] : 0;
+				ShaderMaterials[Material.MaterialType] : nullptr;
 		//! Culling both sides draws nothing
 		MaterialVisible = !(Material.BackfaceCulling && Material.FrontfaceCulling);
 		if (ShaderRenderer)
@@ -1952,7 +1956,7 @@ public:
 		if (type < 0)
 			return -1;
 		while (ShaderMaterials.size() <= (u32)type)
-			ShaderMaterials.push_back(0);
+			ShaderMaterials.push_back(nullptr);
 		ShaderMaterials[(u32)type] = renderer;
 		return type;
 	}
