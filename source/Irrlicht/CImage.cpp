@@ -316,6 +316,40 @@ void CImage::copyToScalingBoxFilter(IImage* target, s32 bias, bool blend)
 	f32 sx;
 	f32 sy;
 
+	// The usual case straight from the bytes: getPixel for every sample is a virtual call
+	if (Format == ECF_A8R8G8B8 && target->getColorFormat() == ECF_A8R8G8B8 && !blend)
+	{
+		const s32 sdiv = fx * fy;
+		const u32 pitch = target->getPitch();
+		u8* out = (u8*)target->getData();
+		sy = 0.f;
+		for (u32 y = 0; y != destSize.Height; ++y, out += pitch)
+		{
+			const s32 y0 = core::floor32(sy);
+			sx = 0.f;
+			for (u32 x = 0; x != destSize.Width; ++x)
+			{
+				const s32 x0 = core::floor32(sx);
+				u32 sum[4] = {};
+				for (s32 dy = 0; dy != fy; ++dy)
+				{
+					const u8* row = Data + core::s32_min(y0 + dy, Size.Height - 1) * Pitch;
+					for (s32 dx = 0; dx != fx; ++dx)
+					{
+						const u8* p = row + core::s32_min(x0 + dx, Size.Width - 1) * 4;
+						for (u32 c = 0; c < 4; ++c)
+							sum[c] += p[c];
+					}
+				}
+				for (u32 c = 0; c < 4; ++c)
+					out[x * 4 + c] = (u8)core::s32_clamp((s32)(sum[c] / sdiv) + bias, 0, 255);
+				sx += sourceXStep;
+			}
+			sy += sourceYStep;
+		}
+		return;
+	}
+
 	sy = 0.f;
 	for ( u32 y = 0; y != destSize.Height; ++y )
 	{
