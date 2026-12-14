@@ -103,6 +103,7 @@ LOCAL_SRC_FILES := \
 					CXMeshFileLoader.cpp \
 					CXMLReader.cpp \
 					CZipReader.cpp \
+					heap.cpp \
 					Irrlicht.cpp \
 					irrXML.cpp \
 					os.cpp \
