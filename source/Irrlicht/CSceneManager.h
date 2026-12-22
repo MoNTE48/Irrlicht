@@ -308,6 +308,7 @@ namespace scene
 		core::array<ISceneNode*> SkyBoxList;
 		core::array<DefaultNodeEntry> SolidNodeList;
 		core::array<TransparentNodeEntry> TransparentNodeList;
+		core::array<ISceneNode*> ShadowNodeList;
 		core::array<TransparentNodeEntry> TransparentEffectNodeList;
 		core::array<ISceneNode*> GuiNodeList;
 

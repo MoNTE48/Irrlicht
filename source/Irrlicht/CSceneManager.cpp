@@ -557,6 +557,13 @@ u32 CSceneManager::registerNodeForRendering(ISceneNode* node, E_SCENE_NODE_RENDE
 			taken = 1;
 		}
 		break;
+	case ESNRP_SHADOW:
+		if (!isCulled(node))
+		{
+			ShadowNodeList.push_back(node);
+			taken = 1;
+		}
+		break;
 	case ESNRP_TRANSPARENT_EFFECT:
 		if (!isCulled(node))
 		{
@@ -621,6 +628,7 @@ void CSceneManager::clearAllRegisteredNodesForRendering()
 	SkyBoxList.clear();
 	SolidNodeList.clear();
 	TransparentNodeList.clear();
+	ShadowNodeList.clear();
 	TransparentEffectNodeList.clear();
 	GuiNodeList.clear();
 }
@@ -721,6 +729,18 @@ void CSceneManager::drawAll()
 		Parameters->setAttribute("drawn_solid", (s32) SolidNodeList.size() );
 #endif
 		SolidNodeList.set_used(0);
+	}
+
+	// render what is drawn between the solid and the transparent objects
+	{
+		IRR_PROFILE(CProfileScope psShadow(EPID_SM_RENDER_SHADOWS);)
+		CurrentRenderPass = ESNRP_SHADOW;
+		Driver->getOverrideMaterial().Enabled = ((Driver->getOverrideMaterial().EnablePasses & CurrentRenderPass) != 0);
+
+		for (i=0; i<ShadowNodeList.size(); ++i)
+			ShadowNodeList[i]->render();
+
+		ShadowNodeList.set_used(0);
 	}
 
 	// render transparent objects.
