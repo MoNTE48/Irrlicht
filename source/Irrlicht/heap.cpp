@@ -128,11 +128,10 @@ inline Block *&cleanNext(Block *block)
 	return s_clean_next[(uintptr_t(block) - uintptr_t(s_base)) / BIG_SIZE];
 }
 
-// The address twice: on 32 bits data can be equal to one by chance
+// The address and a constant: 2 equal halves can be 4 equal pixels
 inline uint64_t getMark(const void *p)
 {
-	const uint64_t address = uintptr_t(p);
-	return ~(address << 32 | address);
+	return ~uint64_t(uintptr_t(p)) ^ uint64_t(~0x9E3779B9u) << 32;
 }
 
 [[noreturn]] void fail(const char *message)
