@@ -225,17 +225,21 @@ void COGLES3MaterialRenderer::OnSetMaterial(const video::SMaterial& material,
 {
 	startUseProgram();
 
-	Driver->setBasicRenderStates(material, lastMaterial, resetAllRenderstates);
-	//! The built-in types share 2 programs, so their blend comes from the type
-	Driver->setBlendState(driverBlend(material.MaterialType <= EMT_ONETEXTURE_BLEND ?
-		material.MaterialType : BaseMaterial, material, !Driver->getCurrentRenderTarget()));
-
-	// ES has no alpha test, so the program cuts at the reference of the material
-	if (AlphaRefID >= 0 && !core::equals(material.MaterialTypeParam, AlphaRef))
+	if (resetAllRenderstates)
 	{
-		AlphaRef = material.MaterialTypeParam;
-		setPixelShaderConstant(AlphaRefID, &AlphaRef, 1);
+		Driver->setBasicRenderStates(material);
+		//! The built-in types share 2 programs, so their blend comes from the type
+		Driver->setBlendState(driverBlend(material.MaterialType <= EMT_ONETEXTURE_BLEND ?
+			material.MaterialType : BaseMaterial, material, !Driver->getCurrentRenderTarget()));
+
+		// ES has no alpha test, so the program cuts at the reference of the material
+		if (AlphaRefID >= 0 && !core::equals(material.MaterialTypeParam, AlphaRef))
+		{
+			AlphaRef = material.MaterialTypeParam;
+			setPixelShaderConstant(AlphaRefID, &AlphaRef, 1);
+		}
 	}
+	Driver->setTextureRenderStates(material);
 
 	CDriverShaderRenderer::OnSetMaterial(material, lastMaterial, resetAllRenderstates, services);
 }
@@ -538,7 +542,8 @@ void COGLES3Renderer2D::OnSetMaterial(const video::SMaterial& material,
 				video::IMaterialRendererServices* services)
 {
 	startUseProgram();
-	Driver->setBasicRenderStates(material, lastMaterial, resetAllRenderstates);
+	Driver->setBasicRenderStates(material);
+	Driver->setTextureRenderStates(material);
 }
 
 bool COGLES3Renderer2D::OnRender(IMaterialRendererServices* service, E_VERTEX_TYPE vtxtype)
@@ -1363,8 +1368,8 @@ COGLES3Driver::~COGLES3Driver()
 	{
 		setRenderStates3DMode();
 
-		const GLenum mode = LastMaterial.Wireframe ? GL_LINES :
-				LastMaterial.PointCloud ? GL_POINTS : GL_TRIANGLES;
+		const GLenum mode = Material.Wireframe ? GL_LINES :
+				Material.PointCloud ? GL_POINTS : GL_TRIANGLES;
 		const GLenum indexSize = iType == EIT_32BIT ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
 
 		//! Triangles from memory go through the frame's ring, as on Vulkan and Metal
@@ -1649,8 +1654,8 @@ COGLES3Driver::~COGLES3Driver()
 					bindVertices(vertices, offset, mb->getVertexType(), rest);
 					bindIndices(indices);
 					const bool wide = mb->getIndexType() == EIT_32BIT;
-					const GLenum mode = LastMaterial.Wireframe ? GL_LINES :
-							LastMaterial.PointCloud ? GL_POINTS : GL_TRIANGLES;
+					const GLenum mode = Material.Wireframe ? GL_LINES :
+							Material.PointCloud ? GL_POINTS : GL_TRIANGLES;
 					//! Mali before Valhall would scan the indices for their range at every draw
 					if (link->Pooled)
 						pGlDrawRangeElementsBaseVertex(mode, 0, link->VertexCount - 1,
@@ -1839,31 +1844,26 @@ COGLES3Driver::~COGLES3Driver()
 			FixedPrograms[fixedProgram(Material.MaterialType)].Renderer :
 			type < MaterialRenderers.size() ? MaterialRenderers[type].Renderer : nullptr;
 
-		if (CurrentRenderMode != ERM_3D || ResetRenderStates || LastMaterial != Material)
-		{
-			// unset old material
+		if (CurrentRenderMode == ERM_2D)
+			MaterialRenderer2DActive = nullptr;
 
-			// unset last 3d material
-			if (CurrentRenderMode == ERM_2D && MaterialRenderer2DActive)
-			{
-				MaterialRenderer2DActive->OnUnsetMaterial();
-				MaterialRenderer2DActive = nullptr;
-			}
-			else if (LastMaterial.MaterialType != Material.MaterialType &&
-					static_cast<u32>(LastMaterial.MaterialType) < MaterialRenderers.size())
-				MaterialRenderers[LastMaterial.MaterialType].Renderer->OnUnsetMaterial();
-
-			// set new material.
-			if (renderer)
-				renderer->OnSetMaterial(Material, LastMaterial, ResetRenderStates, nullptr);
-
-			LastMaterial = Material;
-			CacheHandler->correctCacheMaterial(LastMaterial);
-			ResetRenderStates = false;
-		}
-
+		//! All that setBasicRenderStates, the blend and the alpha test read
+		const u64 states = (u64)Material.MaterialType << 32 | (u64)Material.ZBuffer |
+				(u64)Material.ZWriteEnable << 8 | (u64)Material.ColorMask << 11 |
+				(u64)Material.FrontfaceCulling << 15 | (u64)Material.BackfaceCulling << 16 |
+				(u64)Material.PolygonOffsetFactor << 17 |
+				(u64)Material.PolygonOffsetDirection << 20 |
+				(u64)Material.BlendOperation << 22 | (u64)AllowZWriteOnTransparent << 30;
 		if (renderer)
+		{
+			const bool changed = CurrentRenderMode != ERM_3D || ResetRenderStates ||
+					states != LastStates || Material.MaterialTypeParam != LastTypeParam;
+			renderer->OnSetMaterial(Material, Material, changed, nullptr);
+			LastStates = states;
+			LastTypeParam = Material.MaterialTypeParam;
+			ResetRenderStates = false;
 			renderer->OnRender(nullptr, video::EVT_STANDARD);
+		}
 		if (type <= EMT_ONETEXTURE_BLEND)
 			setFixedUniforms(Material.MaterialType);
 
@@ -1871,8 +1871,7 @@ COGLES3Driver::~COGLES3Driver()
 	}
 
 	//! Can be called by an IMaterialRenderer to make its work easier.
-	void COGLES3Driver::setBasicRenderStates(const SMaterial& material,
-		const SMaterial& lastmaterial, bool resetAllRenderStates)
+	void COGLES3Driver::setBasicRenderStates(const SMaterial& material)
 	{
 		// ZBuffer; GL numbers the functions as DRIVER_COMPARES, from GL_NEVER
 		const u32 compare = driverDepthCompare(material);
@@ -1915,26 +1914,21 @@ COGLES3Driver::~COGLES3Driver()
 		CacheHandler->setColorMask(material.ColorMask);
 
 		// glPolygonOffset(1, factor) back or (-1, -factor) forward, as COpenGLDriver sets it
-		if (resetAllRenderStates ||
-				lastmaterial.PolygonOffsetFactor != material.PolygonOffsetFactor ||
-				lastmaterial.PolygonOffsetDirection != material.PolygonOffsetDirection)
+		const f32 offset = material.PolygonOffsetDirection == EPO_BACK ?
+				(f32)material.PolygonOffsetFactor : -(f32)material.PolygonOffsetFactor;
+		if (offset != PolygonOffset)
 		{
-			const GLfloat side = !material.PolygonOffsetFactor ? 0.f :
-					(material.PolygonOffsetDirection == EPO_BACK ? 1.f : -1.f);
-			if (side)
+			if (offset)
 			{
 				glEnable(GL_POLYGON_OFFSET_FILL);
-				glPolygonOffset(side, side * material.PolygonOffsetFactor);
+				glPolygonOffset(offset > 0.f ? 1.f : -1.f, offset);
 			}
 			else
 				glDisable(GL_POLYGON_OFFSET_FILL);
+			PolygonOffset = offset;
 		}
-
-		// Texture parameters
-		setTextureRenderStates(material);
 	}
 
-	//! Compare in SMaterial doesn't check texture parameters, so we should call this on each OnRender call.
 	void COGLES3Driver::setTextureRenderStates(const SMaterial& material)
 	{
 		// Set textures to TU/TIU and apply filters to them
@@ -2026,25 +2020,10 @@ COGLES3Driver::~COGLES3Driver()
 	//! sets the needed renderstates
 	void COGLES3Driver::setRenderStates2DMode(bool alpha, bool texture, bool alphaChannel)
 	{
-		const bool modeChanged = CurrentRenderMode != ERM_2D;
-
-		if (modeChanged)
-		{
-			// unset last 3d material
-			if (CurrentRenderMode == ERM_3D)
-			{
-				if (static_cast<u32>(LastMaterial.MaterialType) < MaterialRenderers.size())
-					MaterialRenderers[LastMaterial.MaterialType].Renderer->OnUnsetMaterial();
-			}
-
-			CurrentRenderMode = ERM_2D;
-		}
-
+		CurrentRenderMode = ERM_2D;
 		MaterialRenderer2DActive = MaterialRenderer2D;
 
-		MaterialRenderer2DActive->OnSetMaterial(material2D(), LastMaterial, modeChanged, nullptr);
-		LastMaterial = material2D();
-		CacheHandler->correctCacheMaterial(LastMaterial);
+		MaterialRenderer2DActive->OnSetMaterial(material2D(), material2D(), true, nullptr);
 
 		// no alphaChannel without texture
 		alphaChannel &= texture;

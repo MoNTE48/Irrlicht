@@ -586,9 +586,9 @@ namespace video
 		virtual E_DRIVER_TYPE getDriverType() const IRR_OVERRIDE;
 
 		//! Can be called by an IMaterialRenderer to make its work easier.
-		void setBasicRenderStates(const SMaterial& material, const SMaterial& lastmaterial, bool resetAllRenderstates);
+		void setBasicRenderStates(const SMaterial& material);
 
-		//! Compare in SMaterial doesn't check texture parameters, so we should call this on each OnRender call.
+		//! Filters and wrapping are kept in the textures, so every draw checks them
 		void setTextureRenderStates(const SMaterial& material);
 
 		//! Adds a new material renderer to the VideoDriver
@@ -772,7 +772,10 @@ private:
 		E_RENDER_MODE CurrentRenderMode;
 		irr::io::path OGLES2ShaderPath;
 
-		SMaterial LastMaterial;
+		//! States of the last 3D material, packed, and the polygon offset in the context
+		u64 LastStates = 0;
+		f32 LastTypeParam = 0.f;
+		f32 PolygonOffset = 0.f;
 
 #ifdef _IRR_COMPILE_WITH_SDL_DEVICE_
 		CIrrDeviceSDL *SDLDevice;
