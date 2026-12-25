@@ -1459,6 +1459,15 @@ static void addPlacedBox(core::aabbox3d<f32>& into, bool& empty, const core::mat
 }
 
 
+core::matrix4 CSkinnedMesh::getJointBoxPlace(const SJointBox& e) const
+{
+	const s32 hanger = AttachedTo[e.Buffer];
+	const core::matrix4& place = hanger >= 0 ? AllJoints[hanger]->GlobalAnimatedMatrix :
+			(*SkinningBuffers)[e.Buffer]->Transformation;
+	return e.Joint < AllJoints.size() ? place * AllJoints[e.Joint]->GlobalAnimatedMatrix : place;
+}
+
+
 core::aabbox3d<f32> CSkinnedMesh::getJointBoundingBox()
 {
 	if (!HasAnimation)
@@ -1474,11 +1483,7 @@ core::aabbox3d<f32> CSkinnedMesh::getJointBoundingBox()
 	for (u32 i = 0; i < JointBoxes.size(); ++i)
 	{
 		const SJointBox& e = JointBoxes[i];
-		const s32 hanger = AttachedTo[e.Buffer];
-		const core::matrix4& place = hanger >= 0 ? AllJoints[hanger]->GlobalAnimatedMatrix :
-				(*SkinningBuffers)[e.Buffer]->Transformation;
-		addPlacedBox(box, empty, e.Joint < AllJoints.size() ?
-				place * AllJoints[e.Joint]->GlobalAnimatedMatrix : place, e.Box);
+		addPlacedBox(box, empty, getJointBoxPlace(e), e.Box);
 	}
 
 	return empty ? BoundingBox : box;
@@ -1496,13 +1501,35 @@ core::aabbox3d<f32> CSkinnedMesh::getAnimationBoundingBox()
 		// billions of poses
 		const u32 count = getFrameCount();
 		const u32 step = count > 4096 ? (count + 4095) / 4096 : 1;
+		std::vector<std::pair<core::matrix4, core::aabbox3df>> last;
 		for (u32 frame = 0; frame < count; frame += step)
 		{
 			animateMesh((f32)frame, 1.f);
 			if (frame == 0)
 				AnimationBox = getJointBoundingBox();
 			else
-				AnimationBox.addInternalBox(getJointBoundingBox());
+				buildAllGlobalAnimatedMatrices();
+			last.resize(JointBoxes.size());
+			for (u32 i = 0; i < JointBoxes.size(); ++i)
+			{
+				const core::matrix4 place = getJointBoxPlace(JointBoxes[i]);
+				core::aabbox3df box = JointBoxes[i].Box;
+				place.transformBoxEx(box);
+				if (frame)
+				{
+					// A joint turns between two frames along an arc, off its ends by up to half the way
+					core::aabbox3df way = JointBoxes[i].Box;
+					(place - last[i].first).transformBoxEx(way);
+					const core::vector3df most(core::max_(-way.MinEdge.X, way.MaxEdge.X),
+							core::max_(-way.MinEdge.Y, way.MaxEdge.Y),
+							core::max_(-way.MinEdge.Z, way.MaxEdge.Z));
+					const core::vector3df half(most.getLength() * 0.5f);
+					last[i].second.addInternalBox(box);
+					AnimationBox.addInternalPoint(last[i].second.MinEdge - half);
+					AnimationBox.addInternalPoint(last[i].second.MaxEdge + half);
+				}
+				last[i] = {place, box};
+			}
 		}
 		AnimationBoxBuilt = true;
 	}

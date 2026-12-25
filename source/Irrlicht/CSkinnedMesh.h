@@ -280,6 +280,8 @@ private:
 
 		void buildJointBoxes();
 		void resetAttachedTo();
+		//! Where the current pose puts a joint's box
+		core::matrix4 getJointBoxPlace(const SJointBox& e) const;
 		core::array<SJointBox> JointBoxes;
 		//! Per buffer: its joint or -1
 		core::array<s32> AttachedTo;
