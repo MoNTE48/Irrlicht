@@ -217,9 +217,6 @@ IMesh * CAnimatedMeshSceneNode::getMeshForCurrentFrame()
 		// Update the skinned mesh for the current joint transforms.
 		skinnedMesh->skinMesh();
 
-		if (JointMode == EJUOR_READ)//read from mesh
-			recoverJoints();
-
 		if(JointMode == EJUOR_CONTROL)
 		{
 			// For meshes other than EJUOR_CONTROL, this is done by calling animateMesh()
