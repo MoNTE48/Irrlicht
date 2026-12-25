@@ -453,7 +453,13 @@ namespace core
 
 	REALINLINE s32 floor32(f32 x)
 	{
+#ifdef __arm__
+		// ARMv7 cannot round down in one instruction, floorf is a library call there
+		const s32 i = (s32) x;
+		return i - (x < (f32) i);
+#else
 		return (s32) floorf ( x );
+#endif
 	}
 
 	REALINLINE s32 ceil32 ( f32 x )
@@ -464,7 +470,7 @@ namespace core
 	// NOTE: Please check round_ documentation about some inaccuracies in this compared to standard library round function.
 	REALINLINE s32 round32(f32 x)
 	{
-		return (s32) round_(x);
+		return floor32(x + 0.5f);
 	}
 
 	inline f32 f32_max3(const f32 a, const f32 b, const f32 c)
