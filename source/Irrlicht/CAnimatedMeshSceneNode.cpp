@@ -70,10 +70,10 @@ CAnimatedMeshSceneNode::~CAnimatedMeshSceneNode()
 //! Sets the current frame. From now on the animation is played from this frame.
 void CAnimatedMeshSceneNode::setCurrentFrame(f32 frame)
 {
+	beginTransition(); //transit to this frame if enabled
+
 	// if you pass an out of range value, we just clamp it
 	CurrentFrameNr = core::clamp ( frame, (f32)StartFrame, (f32)EndFrame );
-
-	beginTransition(); //transit to this frame if enabled
 }
 
 
@@ -209,7 +209,7 @@ IMesh * CAnimatedMeshSceneNode::getMeshForCurrentFrame()
 
 		CSkinnedMesh* skinnedMesh = static_cast<CSkinnedMesh*>(Mesh);
 
-		if (JointMode == EJUOR_CONTROL)//write to mesh
+		if (isPosedByJoints())//write to mesh
 			skinnedMesh->transferJointsToMesh(JointChildSceneNodes);
 		else
 			skinnedMesh->animateMesh(getFrameNr(), 1.0f);
@@ -217,7 +217,7 @@ IMesh * CAnimatedMeshSceneNode::getMeshForCurrentFrame()
 		// Update the skinned mesh for the current joint transforms.
 		skinnedMesh->skinMesh();
 
-		if(JointMode == EJUOR_CONTROL)
+		if(isPosedByJoints())
 		{
 			// For meshes other than EJUOR_CONTROL, this is done by calling animateMesh()
 			skinnedMesh->updateBoundingBox();
@@ -255,21 +255,24 @@ void CAnimatedMeshSceneNode::updateJointsForCurrentFrame()
 	CSkinnedMesh* skinnedMesh = static_cast<CSkinnedMesh*>(Mesh);
 
 	// No joints to update: render() poses the mesh for a drawn node
-	if (PoseOnRenderOnly && JointMode == EJUOR_NONE)
+	if (PoseOnRenderOnly && JointMode == EJUOR_NONE && Transiting == 0.f)
 	{
 		Box = skinnedMesh->getAnimationBoundingBox();
 		return;
 	}
 
-	// EJUOR_CONTROL takes the pose from bone nodes
-	if (JointMode == EJUOR_CONTROL)
+	// With EJUOR_CONTROL the user calls animateJoints()
+	if (Transiting != 0.f && JointMode != EJUOR_CONTROL)
+		animateJoints(JointMode == EJUOR_READ);
+
+	if (isPosedByJoints())
 		skinnedMesh->transferJointsToMesh(JointChildSceneNodes);
 	else
 		skinnedMesh->animateMesh(getFrameNr(), 1.0f);
 	// Joints hold this node's pose; vertices may not
 	Box = skinnedMesh->getJointBoundingBox();
 
-	if (JointMode == EJUOR_READ)
+	if (JointMode == EJUOR_READ && Transiting == 0.f)
 		recoverJoints();
 #endif
 }
@@ -967,18 +970,10 @@ void CAnimatedMeshSceneNode::setJointMode(E_JOINT_UPDATE_ON_RENDER mode)
 	JointMode=mode;
 }
 
-//! Sets the transition time in seconds (note: This needs to enable joints, and setJointmode maybe set to 2)
-//! you must call animateJoints(), or the mesh will not animate
+//! Sets the transition time in seconds, used from the next change of the animation
 void CAnimatedMeshSceneNode::setTransitionTime(f32 time)
 {
-	const u32 ttime = (u32)core::floor32(time*1000.0f);
-	if (TransitionTime==ttime)
-		return;
-	TransitionTime = ttime;
-	if (ttime != 0)
-		setJointMode(EJUOR_CONTROL);
-	else
-		setJointMode(EJUOR_NONE);
+	TransitionTime = (u32)core::floor32(time*1000.0f);
 }
 
 
@@ -1100,11 +1095,19 @@ void CAnimatedMeshSceneNode::checkJoints()
 */
 void CAnimatedMeshSceneNode::beginTransition()
 {
-	if (!JointsUsed)
-		return;
+	const bool wasTransiting = Transiting != 0.f;
+	Transiting = 0.f;
 
-	if (TransitionTime != 0)
+	// A node not animated yet has no pose to start from
+	if (TransitionTime != 0 && LastTimeMs != 0)
 	{
+		// Unread joints do not hold the current pose
+		if (JointMode == EJUOR_NONE && !wasTransiting)
+		{
+			setJointMode(EJUOR_NONE); // creates the joints
+			animateJoints(false);
+		}
+
 		//Check the array is big enough
 		if (PretransitingSave.size()<JointChildSceneNodes.size())
 		{
