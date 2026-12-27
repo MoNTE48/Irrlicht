@@ -149,9 +149,9 @@ namespace scene
 		virtual void setJointMode(E_JOINT_UPDATE_ON_RENDER mode)=0;
 
 		//! Sets the transition time in seconds
-		/** Note: This needs to enable joints, and setJointmode set to
-		EJUOR_CONTROL. You must call animateJoints(), or the mesh will
-		not animate. */
+		/** Used from the next change of the current frame or frame loop. With
+		EJUOR_CONTROL you must call animateJoints(), or the mesh will not
+		animate. */
 		virtual void setTransitionTime(f32 Time) =0;
 
 		//! animates the joints in the mesh based on the current frame.

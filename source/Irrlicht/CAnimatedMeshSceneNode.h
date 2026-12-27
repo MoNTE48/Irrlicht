@@ -154,6 +154,8 @@ namespace scene
 		void buildFrameNr(u32 timeMs);
 		void checkJoints();
 		void beginTransition();
+		//! The pose comes from the joint nodes and not from the frame
+		bool isPosedByJoints() const { return JointMode == EJUOR_CONTROL || Transiting != 0.f; }
 
 		core::array<video::SMaterial> Materials;
 		core::aabbox3d<f32> Box;
